@@ -4,6 +4,7 @@ import { Test } from '@nestjs/testing';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { type Http, signIn } from './auth.js';
+import { companyIdOf } from './company-id.js';
 import { PrismaExceptionFilter } from '../src/common/prisma-exception.filter.js';
 import type { StageRow } from './stages.js';
 
@@ -96,7 +97,10 @@ describe('Settings / stages (e2e)', () => {
       (
         await http()
           .post('/opportunities')
-          .send({ companyName: 'Stage Corp', stageId: test.id })
+          .send({
+            companyId: await companyIdOf(http, 'Stage Corp'),
+            stageId: test.id,
+          })
           .expect(201)
       ).body as Opportunity
     ).id;
@@ -201,13 +205,13 @@ describe('Settings / stages (e2e)', () => {
     const o = (
       await http()
         .post('/opportunities')
-        .send({ companyName: 'Sans étape' })
+        .send({ companyId: await companyIdOf(http, 'Sans étape') })
         .expect(201)
     ).body as Opportunity;
     expect(o.stage.id).toBe(first.id);
     await http()
       .post('/opportunities')
-      .send({ companyName: 'X', stageId: 999999 })
+      .send({ companyId: await companyIdOf(http, 'X'), stageId: 999999 })
       .expect(400);
   });
 });

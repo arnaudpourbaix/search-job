@@ -14,7 +14,14 @@ export function useCompanyMutations() {
   return {
     create: useMutation({
       mutationFn: (body: CompanyInput) => api.post<Company>('/companies', body),
-      onSuccess: refresh,
+      onSuccess: (created) => {
+        // Disponible tout de suite dans les listes de choix, sans attendre le rechargement.
+        qc.setQueryData<Company[]>(
+          ['companies'],
+          (list) => list && [...list, created].sort((a, b) => a.name.localeCompare(b.name, 'fr')),
+        )
+        refresh()
+      },
     }),
     update: useMutation({
       mutationFn: ({ id, ...body }: Partial<CompanyInput> & { id: number }) =>

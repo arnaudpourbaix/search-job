@@ -90,5 +90,6 @@ docs       Documentation fonctionnelle
   et lien avec l'étape du pipeline.
 - [Pistes](docs/pistes.md) : lieu et itinéraire, échanges et historique d'une piste (dont les
   changements d'étape).
+- [Contacts](docs/contacts.md) : carnet, contact sans nom, doublons.
 - [Entreprises](docs/entreprises.md) : clients et intermédiaires, adresse qui préremplit le lieu
   d'une piste.

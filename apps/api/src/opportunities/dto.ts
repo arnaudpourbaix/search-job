@@ -123,26 +123,15 @@ export class CreateOpportunityDto {
   @MaxLength(10000)
   notes?: string | null;
 
-  /** Entreprise où l'on travaillerait, créée si inconnue. */
-  @Trim()
+  /** Entreprise où l'on travaillerait ; null si inconnue. */
   @IsOptional()
-  @IsString()
-  @MaxLength(200)
-  companyName?: string | null;
+  @IsInt()
+  companyId?: number | null;
 
-  /** Intermédiaire éventuel (apporteur d'affaires, portage, cabinet…), créé si inconnu. */
-  @Trim()
+  /** Intermédiaire éventuel (apporteur d'affaires, portage, cabinet…). */
   @IsOptional()
-  @IsString()
-  @MaxLength(200)
-  intermediaryName?: string | null;
-
-  /** Valeur de la liste « INTERMEDIARY_TYPE ». */
-  @Trim()
-  @IsOptional()
-  @IsString()
-  @MaxLength(100)
-  intermediaryType?: string | null;
+  @IsInt()
+  intermediaryId?: number | null;
 
   /** Contacts de la piste, choisis dans le carnet (liste complète ; [] pour tous les retirer). */
   @IsOptional()

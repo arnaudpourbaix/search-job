@@ -13,8 +13,8 @@ import {
 import { formatDay, parseDay, today } from '../common/dates.js';
 import {
   assertCampaign,
+  assertCompany,
   assertStage,
-  companyIdByName,
 } from '../common/ownership.js';
 import {
   formatRound,
@@ -48,6 +48,10 @@ import type {
 const MISSING_PARTY = "Renseigner au moins l'entreprise ou l'intermédiaire.";
 
 const companyRef = { select: { id: true, name: true } } as const;
+/** L'intermédiaire s'affiche avec son type, porté par l'entreprise. */
+const intermediaryRef = {
+  select: { id: true, name: true, intermediaryType: true },
+} as const;
 const campaignRef = {
   select: { id: true, name: true, endDate: true },
 } as const;
@@ -55,7 +59,7 @@ const campaignRef = {
 const listInclude = {
   stage: stageRef,
   company: companyRef,
-  intermediary: companyRef,
+  intermediary: intermediaryRef,
   contacts: opportunityContactsInclude,
   campaign: campaignRef,
   tags: { select: { name: true }, orderBy: { name: 'asc' } },
@@ -222,7 +226,6 @@ export class OpportunitiesService {
       tjmMax: o.tjmMax,
       company: o.company,
       intermediary: o.intermediary,
-      intermediaryType: o.intermediaryType,
       contacts: o.contacts.map((c) => c.contact),
       tags: o.tags.map((t) => t.name),
       ...contactSummary(o, settings),
@@ -242,7 +245,7 @@ export class OpportunitiesService {
       where: { id, userId },
       include: {
         company: companyRef,
-        intermediary: companyRef,
+        intermediary: intermediaryRef,
         contacts: opportunityContactsInclude,
         campaign: campaignRef,
         stage: stageRef,
@@ -322,7 +325,7 @@ export class OpportunitiesService {
   }
 
   async create(userId: number, dto: CreateOpportunityDto) {
-    if (!dto.companyName && !dto.intermediaryName) {
+    if (!dto.companyId && !dto.intermediaryId) {
       throw new BadRequestException(MISSING_PARTY);
     }
     const campaignId = dto.campaignId ?? (await this.currentCampaignId(userId));
@@ -337,8 +340,6 @@ export class OpportunitiesService {
           userId,
           campaignId,
           stageId,
-          companyId: rel.companyId,
-          intermediaryId: rel.intermediaryId,
           contacts: rel.contactIds && {
             create: rel.contactIds.map((contactId) => ({ contactId })),
           },
@@ -364,11 +365,11 @@ export class OpportunitiesService {
       const rel = await this.resolveRelations(tx, userId, dto);
 
       const companyId =
-        rel.companyId === undefined ? current.companyId : rel.companyId;
+        dto.companyId === undefined ? current.companyId : dto.companyId;
       const intermediaryId =
-        rel.intermediaryId === undefined
+        dto.intermediaryId === undefined
           ? current.intermediaryId
-          : rel.intermediaryId;
+          : dto.intermediaryId;
       if (companyId === null && intermediaryId === null) {
         throw new BadRequestException(MISSING_PARTY);
       }
@@ -377,10 +378,6 @@ export class OpportunitiesService {
         where: { id },
         data: {
           ...this.scalarFields(dto),
-          companyId: rel.companyId,
-          intermediaryId: rel.intermediaryId,
-          // Sans intermédiaire, son type n'a plus de sens.
-          ...(intermediaryId === null ? { intermediaryType: null } : {}),
           // Liste complète : les contacts déjà présents gardent leur ordre.
           contacts: rel.contactIds && {
             deleteMany: { contactId: { notIn: rel.contactIds } },
@@ -458,6 +455,8 @@ export class OpportunitiesService {
       salaryMax: dto.salaryMax,
       tjmMin: dto.tjmMin,
       tjmMax: dto.tjmMax,
+      companyId: dto.companyId,
+      intermediaryId: dto.intermediaryId,
       stageId: dto.stageId,
       campaignId: dto.campaignId,
       url: dto.url,
@@ -465,26 +464,21 @@ export class OpportunitiesService {
       // Date saisie : on retient le jour de saisie (un contact ultérieur l'annule).
       ...dateWithSetOn('followUp', dto.followUpAt),
       ...dateWithSetOn('responseDue', dto.responseDueAt),
-      intermediaryType:
-        dto.intermediaryName === null ? null : dto.intermediaryType,
     };
   }
 
   /**
-   * Entreprise, intermédiaire et tags désignés par leur nom ; contacts du carnet.
-   * undefined = inchangé, null = retiré.
+   * Vérifie l'entreprise et l'intermédiaire ; contacts du carnet et tags désignés
+   * par leur nom. undefined = inchangé.
    */
   private async resolveRelations(
     tx: Prisma.TransactionClient,
     userId: number,
     dto: UpdateOpportunityDto,
   ) {
-    const company = await companyIdByName(tx, userId, dto.companyName);
-    const intermediary = await companyIdByName(
-      tx,
-      userId,
-      dto.intermediaryName,
-    );
+    for (const id of [dto.companyId, dto.intermediaryId]) {
+      if (id !== undefined && id !== null) await assertCompany(tx, userId, id);
+    }
 
     const contactIds =
       dto.contactIds && (await assertContacts(tx, userId, dto.contactIds));
@@ -498,11 +492,6 @@ export class OpportunitiesService {
         )
       : undefined;
 
-    return {
-      companyId: company,
-      intermediaryId: intermediary,
-      contactIds,
-      tags,
-    };
+    return { contactIds, tags };
   }
 }

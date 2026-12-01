@@ -4,6 +4,7 @@ import { Test } from '@nestjs/testing';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { type Http, signIn } from './auth.js';
+import { companyIdOf } from './company-id.js';
 import { addDays, formatDay, today } from '../src/common/dates.js';
 import { PrismaExceptionFilter } from '../src/common/prisma-exception.filter.js';
 import { stageIds } from './stages.js';
@@ -88,7 +89,7 @@ describe('Interviews (e2e)', () => {
       (
         await http()
           .post('/opportunities')
-          .send({ companyName: 'Cap Test', campaignId })
+          .send({ companyId: await companyIdOf(http, 'Cap Test'), campaignId })
           .expect(201)
       ).body as { id: number }
     ).id;
@@ -268,7 +269,10 @@ describe('Interviews (e2e)', () => {
       (
         await http()
           .post('/opportunities')
-          .send({ companyName: 'Contact Test', campaignId: c })
+          .send({
+            companyId: await companyIdOf(http, 'Contact Test'),
+            campaignId: c,
+          })
           .expect(201)
       ).body as { id: number }
     ).id;
@@ -344,7 +348,7 @@ describe('Interviews (e2e)', () => {
           await http()
             .post('/opportunities')
             .send({
-              companyName: 'Étape ' + stageLabel,
+              companyId: await companyIdOf(http, 'Étape ' + stageLabel),
               stageId: stages[stageLabel],
               campaignId,
             })

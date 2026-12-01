@@ -30,6 +30,13 @@ export class CreateCompanyDto {
   @MaxLength(300)
   address?: string | null;
 
+  /** Valeur de la liste « INTERMEDIARY_TYPE » ; null pour un client final. */
+  @Trim()
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  intermediaryType?: string | null;
+
   @NotesTrim()
   @IsOptional()
   @IsString()

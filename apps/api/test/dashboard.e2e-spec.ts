@@ -4,6 +4,7 @@ import { Test } from '@nestjs/testing';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { type Http, signIn } from './auth.js';
+import { companyIdOf } from './company-id.js';
 import { addDays, formatDay, today } from '../src/common/dates.js';
 import { PrismaExceptionFilter } from '../src/common/prisma-exception.filter.js';
 import { stageIds } from './stages.js';
@@ -94,7 +95,11 @@ describe('Dashboard (e2e)', () => {
         (
           await http()
             .post('/opportunities')
-            .send({ companyName, stageId: stages[stageLabel], campaignId })
+            .send({
+              companyId: await companyIdOf(http, companyName),
+              stageId: stages[stageLabel],
+              campaignId,
+            })
             .expect(201)
         ).body as { id: number }
       ).id;
@@ -213,7 +218,11 @@ describe('Dashboard (e2e)', () => {
       (
         await http()
           .post('/opportunities')
-          .send({ companyName: 'Epsilon', campaignId, followUpAt: inDays(3) })
+          .send({
+            companyId: await companyIdOf(http, 'Epsilon'),
+            campaignId,
+            followUpAt: inDays(3),
+          })
           .expect(201)
       ).body as { id: number }
     ).id;
@@ -304,7 +313,7 @@ describe('Dashboard (e2e)', () => {
       (
         await http()
           .post('/opportunities')
-          .send({ companyName: 'Zêta', campaignId })
+          .send({ companyId: await companyIdOf(http, 'Zêta'), campaignId })
           .expect(201)
       ).body as { id: number }
     ).id;
@@ -430,7 +439,7 @@ describe('Dashboard (e2e)', () => {
       (
         await http()
           .post('/opportunities')
-          .send({ companyName: 'Delta', campaignId })
+          .send({ companyId: await companyIdOf(http, 'Delta'), campaignId })
           .expect(201)
       ).body as { id: number }
     ).id;

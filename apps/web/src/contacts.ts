@@ -1,22 +1,49 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './api.ts'
-import type { Contact, ContactInput, ContactRef } from './types.ts'
+import { formatPhone } from './format.ts'
+import type { Contact, ContactInput, ContactRef, Ref } from './types.ts'
 
 /** Carnet complet (quelques centaines de contacts au plus : filtrage côté client). */
 export const useContacts = () =>
   useQuery({
     queryKey: ['contacts'],
     queryFn: () => api.get<Contact[]>('/contacts'),
+    select: sortByName,
   })
 
-/** « Recruteur · Cabinet X » */
-export const contactDetails = (c: Pick<ContactRef, 'title' | 'company'>) =>
-  [c.title, c.company?.name].filter(Boolean).join(' · ')
+/** Ordre du nom affiché : un contact sans nom n'est pas relégué en fin de liste. */
+const sortByName = (contacts: Contact[]) =>
+  [...contacts].sort((a, b) => contactName(a).localeCompare(contactName(b), 'fr'))
+
+type Named = Pick<ContactRef, 'name' | 'title' | 'email' | 'phone'> & { company?: Ref | null }
+
+/**
+ * Nom affiché d'un contact. Sans nom, comme dans un répertoire téléphonique : son entreprise,
+ * sinon sa fonction, sinon ses coordonnées (email ou téléphone, l'un des deux est alors toujours
+ * renseigné).
+ */
+export const contactName = (c: Named): string =>
+  c.name ??
+  c.company?.name ??
+  c.title ??
+  c.email ??
+  (c.phone ? formatPhone(c.phone) : 'Contact sans nom')
+
+/** « Recruteur · Cabinet X », sans répéter ce qui sert déjà de nom. */
+export const contactDetails = (c: Pick<ContactRef, 'name' | 'title' | 'company'>) =>
+  (c.name ? [c.title, c.company?.name] : [c.company && c.title]).filter(Boolean).join(' · ')
 
 /** Texte de recherche d'un contact (nom, fonction, société, coordonnées). */
 export const contactSearchText = (c: ContactRef) =>
   // Le numéro aussi sans espaces : « 0189 » trouve « 01 89 53 69 77 ».
-  [c.name, c.title, c.company?.name, c.email, c.phone, c.phone?.replace(/\D/g, '')]
+  [
+    c.name ?? contactName(c),
+    c.title,
+    c.company?.name,
+    c.email,
+    c.phone,
+    c.phone?.replace(/\D/g, ''),
+  ]
     .filter(Boolean)
     .join(' ')
     .normalize('NFD')

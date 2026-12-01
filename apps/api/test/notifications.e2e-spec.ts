@@ -4,6 +4,7 @@ import { Test } from '@nestjs/testing';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { type Http, signIn } from './auth.js';
+import { companyIdOf } from './company-id.js';
 import { addDays, formatDay, today } from '../src/common/dates.js';
 import { PrismaExceptionFilter } from '../src/common/prisma-exception.filter.js';
 import { stageIds } from './stages.js';
@@ -59,7 +60,7 @@ describe('Notifications (e2e)', () => {
       await http()
         .post('/opportunities')
         .send({
-          companyName: 'Notif Corp',
+          companyId: await companyIdOf(http, 'Notif Corp'),
           stageId: stages['Échange recruteur'],
         })
         .expect(201)

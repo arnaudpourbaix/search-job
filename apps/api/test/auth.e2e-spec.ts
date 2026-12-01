@@ -12,6 +12,7 @@ import { addDays, formatDay, today } from '../src/common/dates.js';
 import { PrismaExceptionFilter } from '../src/common/prisma-exception.filter.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { client, createUser, type Http, signIn } from './auth.js';
+import { companyIdOf } from './company-id.js';
 
 type Detail = {
   id: number;
@@ -70,10 +71,7 @@ describe('Connexion et cloisonnement (e2e)', () => {
     });
 
     it('refuse les modifications (401)', async () => {
-      await anonymous
-        .post('/opportunities')
-        .send({ companyName: 'X' })
-        .expect(401);
+      await anonymous.post('/opportunities').send({ companyId: 1 }).expect(401);
       await anonymous.patch('/interactions/1').send({}).expect(401);
       await anonymous.delete('/contacts/1').expect(401);
       await anonymous.post('/notifications/read-all').expect(401);
@@ -281,7 +279,10 @@ describe('Connexion et cloisonnement (e2e)', () => {
       a.contact = (
         await alice()
           .post('/contacts')
-          .send({ name: 'Contact Alice', companyName: 'Société Alice' })
+          .send({
+            name: 'Contact Alice',
+            companyId: await companyIdOf(alice, 'Société Alice'),
+          })
           .expect(201)
       ).body.id;
       const o = (
@@ -289,7 +290,7 @@ describe('Connexion et cloisonnement (e2e)', () => {
           .post('/opportunities')
           .send({
             campaignId: a.campaign,
-            companyName: 'Société Alice',
+            companyId: await companyIdOf(alice, 'Société Alice'),
             tags: ['TagAlice'],
             contactIds: [a.contact],
           })
@@ -336,7 +337,10 @@ describe('Connexion et cloisonnement (e2e)', () => {
       bobOpportunity = (
         await bob()
           .post('/opportunities')
-          .send({ campaignId: bobCampaign, companyName: 'Société Bob' })
+          .send({
+            campaignId: bobCampaign,
+            companyId: await companyIdOf(bob, 'Société Bob'),
+          })
           .expect(201)
       ).body.id;
     });
@@ -468,19 +472,39 @@ describe('Connexion et cloisonnement (e2e)', () => {
     });
 
     it("refuse à Bob d'utiliser les identifiants d'Alice dans ses propres données", async () => {
+      const aliceCompany = await companyIdOf(alice, 'Société Alice');
       await bob()
         .post('/opportunities')
-        .send({ campaignId: a.campaign, companyName: 'X' })
+        .send({ campaignId: bobCampaign, companyId: aliceCompany })
+        .expect(400);
+      await bob()
+        .patch(`/opportunities/${bobOpportunity}`)
+        .send({ intermediaryId: aliceCompany })
+        .expect(400);
+      await bob()
+        .post('/contacts')
+        .send({ name: 'Intrus', companyId: aliceCompany })
         .expect(400);
       await bob()
         .post('/opportunities')
-        .send({ campaignId: bobCampaign, stageId: a.stage, companyName: 'X' })
+        .send({
+          campaignId: a.campaign,
+          companyId: await companyIdOf(bob, 'X'),
+        })
         .expect(400);
       await bob()
         .post('/opportunities')
         .send({
           campaignId: bobCampaign,
-          companyName: 'X',
+          stageId: a.stage,
+          companyId: await companyIdOf(bob, 'X'),
+        })
+        .expect(400);
+      await bob()
+        .post('/opportunities')
+        .send({
+          campaignId: bobCampaign,
+          companyId: await companyIdOf(bob, 'X'),
           contactIds: [a.contact],
         })
         .expect(400);
@@ -514,7 +538,10 @@ describe('Connexion et cloisonnement (e2e)', () => {
       const contact = (
         await bob()
           .post('/contacts')
-          .send({ name: 'Contact Alice', companyName: 'Société Alice' })
+          .send({
+            name: 'Contact Alice',
+            companyId: await companyIdOf(bob, 'Société Alice'),
+          })
           .expect(201)
       ).body as { company: { id: number } };
       const aliceContact = (

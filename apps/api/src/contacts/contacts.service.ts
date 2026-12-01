@@ -1,11 +1,12 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import { formatDay } from '../common/dates.js';
-import { companyIdByName } from '../common/ownership.js';
+import { assertCompany } from '../common/ownership.js';
 import { stageRef } from '../common/stages.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
@@ -42,6 +43,14 @@ const contactInclude = {
   _count: { select: { interactions: true, interviews: true } },
 } satisfies Prisma.ContactInclude;
 
+/** Ce qui identifie un contact : son nom ou, à défaut, ses coordonnées. */
+type Identity = {
+  name: string | null;
+  email: string | null;
+  phone: string | null;
+  companyId: number | null;
+};
+
 type ContactRow = Prisma.ContactGetPayload<{ include: typeof contactInclude }>;
 
 /** Carnet de contacts, partagé entre pistes et campagnes. */
@@ -71,10 +80,14 @@ export class ContactsService {
 
   async create(userId: number, dto: CreateContactDto) {
     return this.prisma.$transaction(async (tx) => {
-      const companyId = await companyIdByName(tx, userId, dto.companyName);
-      await this.assertUnique(tx, userId, dto.name, companyId ?? null);
+      await this.assertIdentity(tx, userId, {
+        name: dto.name ?? null,
+        email: dto.email ?? null,
+        phone: dto.phone ?? null,
+        companyId: dto.companyId ?? null,
+      });
       const { id } = await tx.contact.create({
-        data: { ...this.fields(dto), userId, name: dto.name, companyId },
+        data: { ...this.fields(dto), userId },
         select: { id: true },
       });
       return this.format(
@@ -90,20 +103,20 @@ export class ContactsService {
     return this.prisma.$transaction(async (tx) => {
       const current = await tx.contact.findFirst({ where: { id, userId } });
       if (!current) throw new NotFoundException(`Contact ${id} introuvable`);
-      const companyId = await companyIdByName(tx, userId, dto.companyName);
-      if (dto.name !== undefined || companyId !== undefined) {
-        await this.assertUnique(
-          tx,
-          userId,
-          dto.name ?? current.name,
-          companyId === undefined ? current.companyId : companyId,
-          id,
-        );
-      }
-      await tx.contact.update({
-        where: { id },
-        data: { ...this.fields(dto), name: dto.name, companyId },
-      });
+      const after = <T>(value: T | undefined, before: T) =>
+        value === undefined ? before : value;
+      await this.assertIdentity(
+        tx,
+        userId,
+        {
+          name: after(dto.name, current.name),
+          email: after(dto.email, current.email),
+          phone: after(dto.phone, current.phone),
+          companyId: after(dto.companyId, current.companyId),
+        },
+        id,
+      );
+      await tx.contact.update({ where: { id }, data: this.fields(dto) });
       return this.format(
         await tx.contact.findUniqueOrThrow({
           where: { id },
@@ -123,6 +136,8 @@ export class ContactsService {
 
   private fields(dto: UpdateContactDto) {
     return {
+      name: dto.name,
+      companyId: dto.companyId,
       title: dto.title,
       email: dto.email,
       phone: dto.phone,
@@ -131,18 +146,38 @@ export class ContactsService {
     };
   }
 
-  /** Évite les doublons : même nom (sans tenir compte de la casse) dans la même société. */
-  private async assertUnique(
+  /**
+   * Un nom, un email ou un téléphone au moins ; entreprise de l'utilisateur ; pas de
+   * doublon dans la même entreprise : même nom (casse ignorée) ou, entre contacts sans
+   * nom, même email ou même téléphone.
+   */
+  private async assertIdentity(
     tx: Prisma.TransactionClient,
     userId: number,
-    name: string,
-    companyId: number | null,
+    { name, email, phone, companyId }: Identity,
     exceptId?: number,
   ) {
+    if (!name && !email && !phone) {
+      throw new BadRequestException(
+        'Renseigner au moins un nom, un email ou un téléphone.',
+      );
+    }
+    if (companyId !== null) await assertCompany(tx, userId, companyId);
+    const same: Prisma.ContactWhereInput = name
+      ? { name: { equals: name, mode: 'insensitive' } }
+      : {
+          name: null,
+          OR: [
+            ...(email
+              ? [{ email: { equals: email, mode: 'insensitive' as const } }]
+              : []),
+            ...(phone ? [{ phone }] : []),
+          ],
+        };
     const duplicate = await tx.contact.findFirst({
       where: {
+        ...same,
         userId,
-        name: { equals: name, mode: 'insensitive' },
         companyId,
         ...(exceptId ? { id: { not: exceptId } } : {}),
       },
@@ -150,7 +185,7 @@ export class ContactsService {
     });
     if (duplicate) {
       throw new ConflictException(
-        `${name} existe déjà dans le carnet${companyId ? ' pour cette société' : ''}.`,
+        `${name ?? email ?? phone} existe déjà dans le carnet${companyId ? ' pour cette entreprise' : ''}.`,
       );
     }
   }

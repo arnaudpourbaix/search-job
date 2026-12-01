@@ -22,7 +22,7 @@ const opportunitySelect = {
 
 const companyInclude = {
   contacts: {
-    select: { id: true, name: true, title: true },
+    select: { id: true, name: true, title: true, email: true, phone: true },
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
   },
   // Pistes où l'entreprise est le client, puis celles où elle est l'intermédiaire.
@@ -52,7 +52,13 @@ export class CompaniesService {
   async create(userId: number, dto: CreateCompanyDto) {
     await this.assertUnique(userId, dto.name);
     const { id } = await this.prisma.company.create({
-      data: { userId, name: dto.name, address: dto.address, notes: dto.notes },
+      data: {
+        userId,
+        name: dto.name,
+        address: dto.address,
+        intermediaryType: dto.intermediaryType,
+        notes: dto.notes,
+      },
       select: { id: true },
     });
     return this.get(id);
@@ -67,6 +73,7 @@ export class CompaniesService {
       data: {
         name: dto.name ?? undefined,
         address: dto.address,
+        intermediaryType: dto.intermediaryType,
         notes: dto.notes,
       },
     });
@@ -112,6 +119,7 @@ export class CompaniesService {
       id: c.id,
       name: c.name,
       address: c.address,
+      intermediaryType: c.intermediaryType,
       notes: c.notes,
       contacts: c.contacts,
       opportunities: [

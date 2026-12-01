@@ -74,7 +74,7 @@ export function InteractionForm({
           value={form.values.contactId}
           onChange={(id) => form.setFieldValue('contactId', id)}
           opportunityContacts={o.contacts}
-          defaultCompany={o.intermediary?.name ?? o.company?.name ?? null}
+          defaultCompanyId={o.intermediary?.id ?? o.company?.id ?? null}
         />
         <Textarea
           placeholder="Résumé de l'échange"

@@ -4,6 +4,7 @@ import { Test } from '@nestjs/testing';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { type Http, signIn } from './auth.js';
+import { companyIdOf } from './company-id.js';
 import { PrismaExceptionFilter } from '../src/common/prisma-exception.filter.js';
 import { stageIds } from './stages.js';
 
@@ -34,7 +35,7 @@ describe('Historique des étapes (e2e)', () => {
         await http()
           .post('/opportunities')
           .send({
-            companyName,
+            companyId: await companyIdOf(http, companyName),
             campaignId,
             ...(stageLabel ? { stageId: stages[stageLabel] } : {}),
           })

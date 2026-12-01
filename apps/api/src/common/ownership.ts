@@ -27,18 +27,8 @@ export async function assertStage(db: Db, userId: number, id: number) {
   if (!found) throw new BadRequestException('Étape introuvable.');
 }
 
-/** Société désignée par son nom, créée si elle est inconnue de l'utilisateur. */
-export async function companyIdByName(
-  db: Prisma.TransactionClient,
-  userId: number,
-  name: string | null | undefined,
-): Promise<number | null | undefined> {
-  if (name === undefined || name === null) return name;
-  const company = await db.company.upsert({
-    where: { userId_name: { userId, name } },
-    create: { userId, name },
-    update: {},
-    select: { id: true },
-  });
-  return company.id;
+/** Entreprise de l'utilisateur désignée dans un formulaire, sinon 400. */
+export async function assertCompany(db: Db, userId: number, id: number) {
+  const found = await db.company.count({ where: { id, userId } });
+  if (!found) throw new BadRequestException('Entreprise introuvable.');
 }

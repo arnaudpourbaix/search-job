@@ -4,6 +4,7 @@ import { Test } from '@nestjs/testing';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { type Http, signIn } from './auth.js';
+import { companyIdOf } from './company-id.js';
 import { addDays, formatDay, today } from '../src/common/dates.js';
 import { PrismaExceptionFilter } from '../src/common/prisma-exception.filter.js';
 
@@ -90,7 +91,10 @@ describe('Campaigns (e2e)', () => {
     const o = (
       await http()
         .post('/opportunities')
-        .send({ companyName: CORP, campaignId: first.id })
+        .send({
+          companyId: await companyIdOf(http, CORP),
+          campaignId: first.id,
+        })
         .expect(201)
     ).body as Summary;
     oldOpportunity = o.id;
@@ -102,7 +106,7 @@ describe('Campaigns (e2e)', () => {
 
     await http()
       .post('/opportunities')
-      .send({ companyName: CORP, campaignId: 999999 })
+      .send({ companyId: await companyIdOf(http, CORP), campaignId: 999999 })
       .expect(400);
 
     expect(await byName(JUIN)).toMatchObject({
@@ -127,7 +131,7 @@ describe('Campaigns (e2e)', () => {
     const o = (
       await http()
         .post('/opportunities')
-        .send({ companyName: CORP })
+        .send({ companyId: await companyIdOf(http, CORP) })
         .expect(201)
     ).body as Summary;
     expect(o.campaign.id).toBe(second.id);

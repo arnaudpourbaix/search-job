@@ -1,12 +1,14 @@
-import { Autocomplete, Button, Group, SimpleGrid, Stack, Textarea, TextInput } from '@mantine/core'
+import { Button, Group, SimpleGrid, Stack, Textarea, TextInput } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { IconCheck } from '@tabler/icons-react'
 import { useContactMutations } from '../contacts.ts'
 import { formatPhone } from '../format.ts'
-import { useCompanies } from '../queries.ts'
 import type { Contact, ContactInput } from '../types.ts'
+import { CompanySelect } from './CompanySelect.tsx'
 
-type Values = Record<keyof ContactInput, string>
+type Values = Record<Exclude<keyof ContactInput, 'companyId'>, string> & {
+  companyId: number | null
+}
 
 const text = (v: string) => (v.trim() === '' ? null : v.trim())
 
@@ -23,21 +25,23 @@ export function ContactForm({
   onSaved: (c: Contact) => void
   onCancel: () => void
 }) {
-  const { data: companies = [] } = useCompanies()
   const { create, update } = useContactMutations()
-  const source = contact ? { ...contact, companyName: contact.company?.name ?? null } : initial
+  const source = contact ? { ...contact, companyId: contact.company?.id ?? null } : initial
   const form = useForm<Values>({
     initialValues: {
       name: source?.name ?? '',
       title: source?.title ?? '',
-      companyName: source?.companyName ?? '',
+      companyId: source?.companyId ?? null,
       email: source?.email ?? '',
       phone: source?.phone ?? '',
       linkedin: source?.linkedin ?? '',
       notes: source?.notes ?? '',
     },
     validate: {
-      name: (v) => (v.trim() ? null : 'Nom obligatoire'),
+      name: (v, all) =>
+        v.trim() || all.email.trim() || all.phone.trim()
+          ? null
+          : 'Renseigner au moins un nom, un email ou un téléphone',
       email: (v) => (!v.trim() || /^\S+@\S+\.\S+$/.test(v.trim()) ? null : 'Email invalide'),
       linkedin: (v) => (!v.trim() || /^https?:\/\//i.test(v.trim()) ? null : 'Lien invalide'),
     },
@@ -45,9 +49,9 @@ export function ContactForm({
 
   const submit = (v: Values) => {
     const body: ContactInput = {
-      name: v.name.trim(),
+      name: text(v.name),
       title: text(v.title),
-      companyName: text(v.companyName),
+      companyId: v.companyId,
       email: text(v.email),
       phone: text(formatPhone(v.phone)),
       linkedin: text(v.linkedin),
@@ -63,21 +67,22 @@ export function ContactForm({
         <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
           <TextInput
             label="Nom"
-            withAsterisk
+            description="Vide si tu n'as qu'un email ou un téléphone"
             data-autofocus
             autoComplete="off"
             {...form.getInputProps('name')}
           />
           <TextInput
             label="Fonction"
+            description="Ou service : RH, standard…"
             placeholder="Recruteur, RH, lead dev…"
             {...form.getInputProps('title')}
           />
-          <Autocomplete
-            label="Société"
+          <CompanySelect
+            label="Entreprise"
             placeholder="Cabinet, ESN, client…"
-            data={companies.map((c) => c.name)}
-            {...form.getInputProps('companyName')}
+            value={form.values.companyId}
+            onChange={(c) => form.setFieldValue('companyId', c?.id ?? null)}
           />
           <TextInput
             label="Téléphone"

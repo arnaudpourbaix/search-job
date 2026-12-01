@@ -1,5 +1,6 @@
 import { modals } from '@mantine/modals'
 import { ContactForm } from './components/ContactForm.tsx'
+import { contactName } from './contacts.ts'
 import type { Contact, ContactInput } from './types.ts'
 
 /** Ouvre la fiche d'un contact (création ou modification) dans une fenêtre. */
@@ -13,8 +14,10 @@ export function openContactModal({
   onSaved?: (c: Contact) => void
 }) {
   const id = modals.open({
-    title: contact ? `Modifier ${contact.name}` : 'Nouveau contact',
+    title: contact ? `Modifier le contact ${contactName(contact)}` : 'Nouveau contact',
     size: 'lg',
+    // Échap ferme la fiche entreprise ouverte par-dessus, pas la saisie en cours.
+    closeOnEscape: false,
     children: (
       <ContactForm
         contact={contact}

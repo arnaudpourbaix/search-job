@@ -32,6 +32,7 @@ import { Link, useSearchParams } from 'react-router'
 import { openContactModal } from '../contactModal.tsx'
 import {
   contactDetails,
+  contactName,
   contactSearchText,
   normalizeSearch,
   useContactMutations,
@@ -122,7 +123,7 @@ function ContactMenu({ c }: { c: Contact }) {
   const { remove } = useContactMutations()
   const confirmRemove = () =>
     modals.openConfirmModal({
-      title: `Supprimer ${c.name} du carnet ?`,
+      title: `Supprimer ${contactName(c)} du carnet ?`,
       children: (
         <Text size="sm">
           {c.opportunities.length > 0 &&
@@ -141,7 +142,7 @@ function ContactMenu({ c }: { c: Contact }) {
   return (
     <Menu position="bottom-end" withinPortal>
       <Menu.Target>
-        <ActionIcon variant="subtle" color="gray" aria-label={`Options de ${c.name}`}>
+        <ActionIcon variant="subtle" color="gray" aria-label={`Options de ${contactName(c)}`}>
           <IconDots size={16} />
         </ActionIcon>
       </Menu.Target>
@@ -173,7 +174,7 @@ function NameCell({ c }: { c: Contact }) {
         ta="left"
         onClick={() => openContactModal({ contact: c })}
       >
-        {c.name}
+        {contactName(c)}
       </Anchor>
       {details && (
         <Text size="sm" c="dimmed">
@@ -309,7 +310,7 @@ export function ContactsPage() {
           leftSection={<IconPlus size={18} />}
           onClick={() =>
             // Filtré sur une entreprise : le nouveau contact y est rattaché d'office.
-            openContactModal({ initial: { companyName: selectedCompany?.name ?? null } })
+            openContactModal({ initial: { companyId: selectedCompany ? Number(company) : null } })
           }
         >
           Nouveau contact
@@ -322,7 +323,7 @@ export function ContactsPage() {
 
       <Group gap="sm" align="flex-start">
         <TextInput
-          placeholder="Rechercher (nom, fonction, société, email, téléphone)"
+          placeholder="Rechercher (nom, fonction, entreprise, email, téléphone)"
           leftSection={<IconSearch size={16} />}
           value={search}
           onChange={(e) => setParam('q', e.currentTarget.value)}

@@ -33,6 +33,20 @@ async function usageByValue(
     });
     return new Map(rows.map((r) => [r.type, r._count._all]));
   }
+  if (category === 'INTERMEDIARY_TYPE') {
+    const rows = await db.company.groupBy({
+      by: ['intermediaryType'],
+      where: { userId, intermediaryType: { not: null } },
+      _count: { _all: true },
+    });
+    return new Map(
+      rows.flatMap((r) =>
+        r.intermediaryType === null
+          ? []
+          : [[r.intermediaryType, r._count._all] as const],
+      ),
+    );
+  }
   const rows =
     category === 'CHANNEL'
       ? (
@@ -59,8 +73,11 @@ async function usageByValue(
 }
 
 function fieldOf(
-  category: Exclude<ListCategory, 'CHANNEL' | 'INTERVIEW_TYPE'>,
-): 'platform' | 'contractType' | 'intermediaryType';
+  category: Exclude<
+    ListCategory,
+    'CHANNEL' | 'INTERVIEW_TYPE' | 'INTERMEDIARY_TYPE'
+  >,
+): 'platform' | 'contractType';
 function fieldOf(category: ListCategory): string;
 function fieldOf(category: ListCategory) {
   switch (category) {
@@ -96,6 +113,13 @@ async function replaceValue(
     const { count } = await db.interaction.updateMany({
       where: { channel: from, opportunity: { userId } },
       data: { channel: to },
+    });
+    return count;
+  }
+  if (category === 'INTERMEDIARY_TYPE') {
+    const { count } = await db.company.updateMany({
+      where: { userId, intermediaryType: from },
+      data: { intermediaryType: to },
     });
     return count;
   }

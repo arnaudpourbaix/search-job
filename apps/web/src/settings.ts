@@ -3,11 +3,7 @@ import { api } from './api.ts'
 import type { Stage, StageKind } from './types.ts'
 
 export type ListCategory =
-  | 'PLATFORM'
-  | 'CONTRACT_TYPE'
-  | 'INTERMEDIARY_TYPE'
-  | 'CHANNEL'
-  | 'INTERVIEW_TYPE'
+  'PLATFORM' | 'CONTRACT_TYPE' | 'INTERMEDIARY_TYPE' | 'CHANNEL' | 'INTERVIEW_TYPE'
 
 export type ListItem = { id: number; value: string; order: number; usage: number }
 
@@ -34,8 +30,9 @@ export const LIST_INFO: Record<
   },
   INTERMEDIARY_TYPE: {
     title: "Types d'intermédiaire",
-    description: "Apporteur d'affaires, société de portage, cabinet de recrutement…",
-    usedIn: 'piste',
+    description:
+      "Apporteur d'affaires, société de portage, cabinet de recrutement… Choisi sur la fiche de l'entreprise.",
+    usedIn: 'entreprise',
   },
   CHANNEL: {
     title: "Canaux d'échange",
@@ -44,7 +41,8 @@ export const LIST_INFO: Record<
   },
   INTERVIEW_TYPE: {
     title: "Types d'entretien",
-    description: 'Étapes du processus de recrutement : échange client, entretien RH, technique, test…',
+    description:
+      'Étapes du processus de recrutement : échange client, entretien RH, technique, test…',
     usedIn: 'entretien',
   },
 }
@@ -63,6 +61,7 @@ export function useListMutations() {
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['settings', 'lists'] })
     void qc.invalidateQueries({ queryKey: ['ref-lists'] })
+    void qc.invalidateQueries({ queryKey: ['companies'] })
     void qc.invalidateQueries({ queryKey: ['opportunities'] })
     void qc.invalidateQueries({ queryKey: ['opportunity'] })
   }
@@ -165,8 +164,15 @@ export function useStageMutations() {
       onSuccess: refresh,
     }),
     update: useMutation({
-      mutationFn: ({ id, ...body }: { id: number; label?: string; color?: string; kind?: StageKind }) =>
-        api.patch<StageRow>(`/settings/stages/${id}`, body),
+      mutationFn: ({
+        id,
+        ...body
+      }: {
+        id: number
+        label?: string
+        color?: string
+        kind?: StageKind
+      }) => api.patch<StageRow>(`/settings/stages/${id}`, body),
       onSuccess: refresh,
     }),
     reorder: useMutation({

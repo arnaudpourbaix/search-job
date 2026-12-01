@@ -1,13 +1,12 @@
-import { OmitType, PartialType } from '@nestjs/mapped-types';
+import { PartialType } from '@nestjs/mapped-types';
 import { Transform } from 'class-transformer';
 import {
   IsEmail,
-  IsNotEmpty,
+  IsInt,
   IsOptional,
   IsString,
   IsUrl,
   MaxLength,
-  ValidateIf,
 } from 'class-validator';
 
 /** Chaîne nettoyée ; une chaîne vide devient null (champ effacé). */
@@ -18,16 +17,13 @@ const Trim = () =>
     return text === '' ? null : text;
   });
 
-/** Absent = inchangé ; null refusé. */
-const Present = <T extends object>(field: keyof T & string) =>
-  ValidateIf((o: T) => o[field] !== undefined);
-
 export class CreateContactDto {
+  /** Facultatif si l'email ou le téléphone est renseigné (vérifié par le service). */
   @Trim()
-  @IsString({ message: 'Le nom du contact est obligatoire' })
-  @IsNotEmpty()
+  @IsOptional()
+  @IsString()
   @MaxLength(200)
-  name!: string;
+  name?: string | null;
 
   /** Fonction : recruteur, RH, lead dev… */
   @Trim()
@@ -36,12 +32,10 @@ export class CreateContactDto {
   @MaxLength(200)
   title?: string | null;
 
-  /** Société (intermédiaire ou client), créée si inconnue ; null pour la retirer. */
-  @Trim()
+  /** Entreprise (intermédiaire ou client) ; null pour la retirer. */
   @IsOptional()
-  @IsString()
-  @MaxLength(200)
-  companyName?: string | null;
+  @IsInt()
+  companyId?: number | null;
 
   @Trim()
   @IsOptional()
@@ -68,16 +62,7 @@ export class CreateContactDto {
   notes?: string | null;
 }
 
-export class UpdateContactDto extends PartialType(
-  OmitType(CreateContactDto, ['name'] as const),
-) {
-  @Trim()
-  @Present<UpdateContactDto>('name')
-  @IsString({ message: 'Le nom du contact est obligatoire' })
-  @IsNotEmpty()
-  @MaxLength(200)
-  name?: string;
-}
+export class UpdateContactDto extends PartialType(CreateContactDto) {}
 
 export class ListContactsQuery {
   /** Recherche : nom, fonction, société, email, téléphone. */

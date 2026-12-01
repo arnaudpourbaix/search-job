@@ -4,6 +4,7 @@ import { Test } from '@nestjs/testing';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { type Http, signIn } from './auth.js';
+import { companyIdOf } from './company-id.js';
 import { PrismaExceptionFilter } from '../src/common/prisma-exception.filter.js';
 
 type Item = { id: number; value: string; order: number; usage: number };
@@ -107,11 +108,14 @@ describe('Settings / lists (e2e)', () => {
   it('compte les usages et remonte les valeurs hors liste', async () => {
     await http()
       .post('/opportunities')
-      .send({ companyName: 'Initech', platform: 'Malt' })
+      .send({ companyId: await companyIdOf(http, 'Initech'), platform: 'Malt' })
       .expect(201);
     await http()
       .post('/opportunities')
-      .send({ companyName: 'Umbrella', platform: 'Welcome to the Jungle' })
+      .send({
+        companyId: await companyIdOf(http, 'Umbrella'),
+        platform: 'Welcome to the Jungle',
+      })
       .expect(201);
 
     const list = await platforms();
@@ -188,6 +192,31 @@ describe('Settings / lists (e2e)', () => {
       .expect(404);
   });
 
+  it("compte et répercute les types d'intermédiaire sur les entreprises", async () => {
+    await http()
+      .post('/companies')
+      .send({ name: 'Porteo', intermediaryType: 'Société de portage' })
+      .expect(201);
+    const item = async () =>
+      ((await http().get('/settings/lists').expect(200)).body as List[])
+        .find((l) => l.category === 'INTERMEDIARY_TYPE')!
+        .items.find((i) => i.usage > 0)!;
+    const used = await item();
+    expect(used).toMatchObject({ value: 'Société de portage', usage: 1 });
+    await http()
+      .patch('/settings/lists/items/' + used.id)
+      .send({ value: 'Portage' })
+      .expect(200);
+    expect(await item()).toMatchObject({ value: 'Portage', usage: 1 });
+    const companies = (await http().get('/companies').expect(200)).body as {
+      name: string;
+      intermediaryType: string | null;
+    }[];
+    expect(companies.find((c) => c.name === 'Porteo')?.intermediaryType).toBe(
+      'Portage',
+    );
+  });
+
   it('répercute un renommage de canal sur le journal', async () => {
     const lists = (await http().get('/settings/lists').expect(200))
       .body as List[];
@@ -203,7 +232,7 @@ describe('Settings / lists (e2e)', () => {
     const o = (
       await http()
         .post('/opportunities')
-        .send({ companyName: 'Hooli' })
+        .send({ companyId: await companyIdOf(http, 'Hooli') })
         .expect(201)
     ).body as { id: number };
     await http()

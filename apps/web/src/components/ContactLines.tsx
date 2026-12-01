@@ -1,7 +1,7 @@
 import { Anchor, Group, Stack, Text } from '@mantine/core'
 import { IconMail, IconPhone } from '@tabler/icons-react'
 import { Link } from 'react-router'
-import { contactDetails } from '../contacts.ts'
+import { contactDetails, contactName } from '../contacts.ts'
 import { formatPhone, phoneHref } from '../format.ts'
 import type { ContactRef } from '../types.ts'
 
@@ -16,12 +16,12 @@ export function ContactLines({ contacts }: { contacts: ContactRef[] }) {
             <Group gap={6} wrap="wrap">
               <Anchor
                 component={Link}
-                to={`/contacts?q=${encodeURIComponent(c.name)}`}
+                to={`/contacts?q=${encodeURIComponent(contactName(c))}`}
                 size="sm"
                 fw={500}
                 c="var(--mantine-color-text)"
               >
-                {c.name}
+                {contactName(c)}
               </Anchor>
               {details && (
                 <Text span size="sm" c="dimmed">

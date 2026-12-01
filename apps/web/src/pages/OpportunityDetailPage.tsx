@@ -102,7 +102,7 @@ function InfoCard({ o }: { o: OpportunityDetail }) {
         </Field>
         <Field label="Intermédiaire">
           {o.intermediary
-            ? [o.intermediary.name, o.intermediaryType].filter(Boolean).join(' · ')
+            ? [o.intermediary.name, o.intermediary.intermediaryType].filter(Boolean).join(' · ')
             : 'Aucun (en direct)'}
         </Field>
         <Box style={{ gridColumn: '1 / -1' }}>

@@ -14,14 +14,20 @@ import {
 import { IconPlus, IconUserPlus } from '@tabler/icons-react'
 import { useState } from 'react'
 import { openContactModal } from '../contactModal.tsx'
-import { contactDetails, contactSearchText, normalizeSearch, useContacts } from '../contacts.ts'
+import {
+  contactDetails,
+  contactName,
+  contactSearchText,
+  normalizeSearch,
+  useContacts,
+} from '../contacts.ts'
 import type { ContactRef } from '../types.ts'
 
 type Option = ComboboxItem & { details: string; search: string }
 
 const toOption = (c: ContactRef): Option => ({
   value: String(c.id),
-  label: c.name,
+  label: contactName(c),
   details: contactDetails(c),
   search: contactSearchText(c),
 })
@@ -67,16 +73,16 @@ function groupedOptions(contacts: ContactRef[], opportunityContacts?: ContactRef
 export function ContactsPicker({
   value,
   onChange,
-  defaultCompany,
+  defaultCompanyId,
   opportunityContacts,
   label,
   ariaLabel = 'Contacts de la piste',
-  description = 'Choisis dans le carnet : nom, fonction ou société',
+  description = 'Choisis dans le carnet : nom, fonction ou entreprise',
 }: {
   value: number[]
   onChange: (ids: number[]) => void
-  /** Société proposée pour un nouveau contact (intermédiaire ou entreprise de la piste). */
-  defaultCompany: string | null
+  /** Entreprise proposée pour un nouveau contact (intermédiaire ou entreprise de la piste). */
+  defaultCompanyId: number | null
   /** Contacts déjà sur la piste, proposés en premier. */
   opportunityContacts?: ContactRef[]
   label?: string
@@ -88,7 +94,7 @@ export function ContactsPicker({
 
   const create = () =>
     openContactModal({
-      initial: { name: search.trim(), companyName: defaultCompany },
+      initial: { name: search.trim(), companyId: defaultCompanyId },
       onSaved: (c) => {
         setSearch('')
         onChange([...value, c.id])
@@ -136,12 +142,12 @@ export function ContactSelect({
   value,
   onChange,
   opportunityContacts,
-  defaultCompany,
+  defaultCompanyId,
 }: {
   value: number | null
   onChange: (id: number | null) => void
   opportunityContacts: ContactRef[]
-  defaultCompany: string | null
+  defaultCompanyId: number | null
 }) {
   const { data: contacts = [] } = useContacts()
   const [search, setSearch] = useState('')
@@ -174,7 +180,7 @@ export function ContactSelect({
               initial: {
                 // Le texte tapé n'est un nom que s'il ne correspond pas déjà au contact choisi.
                 name: value === null ? search.trim() : '',
-                companyName: defaultCompany,
+                companyId: defaultCompanyId,
               },
               onSaved: (c) => onChange(c.id),
             })

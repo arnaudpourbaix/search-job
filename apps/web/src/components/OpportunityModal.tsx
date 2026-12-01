@@ -31,6 +31,8 @@ export function OpportunityModal({ opened, onClose, opportunity }: Props) {
       title={opportunity ? `Modifier « ${opportunityName(opportunity)} »` : 'Nouvelle piste'}
       size="xl"
       fullScreen={mobile}
+      // Échap ferme la fiche (contact, entreprise) ouverte par-dessus, pas la saisie en cours.
+      closeOnEscape={false}
     >
       <OpportunityForm
         // Réinitialise le formulaire à chaque ouverture.

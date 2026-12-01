@@ -16,21 +16,21 @@ import {
 import { DateInput } from '@mantine/dates'
 import { useForm } from '@mantine/form'
 import { useCampaigns } from '../campaigns.ts'
+import { CompanySelect } from './CompanySelect.tsx'
 import { ContactsPicker } from './ContactPicker.tsx'
 import { useCompanies, useRefLists, useTags } from '../queries.ts'
 import { useStages } from '../settings.ts'
 import { addDays, formatDay, today } from '../format.ts'
 import { RESPONSE_CHOICES, useStaleDays } from '../followUp.ts'
-import type { Day, OpportunityDetail, OpportunityInput } from '../types.ts'
+import type { Company, Day, OpportunityDetail, OpportunityInput } from '../types.ts'
 
 type Values = {
   reference: string
   title: string
   stageId: string | null
   campaignId: string | null
-  companyName: string
-  intermediaryName: string
-  intermediaryType: string | null
+  companyId: number | null
+  intermediaryId: number | null
   contactIds: number[]
   platform: string
   contractType: string
@@ -62,9 +62,8 @@ function initialValues(
     title: o?.title ?? '',
     stageId: String(o?.stage.id ?? defaultStageId ?? '') || null,
     campaignId: campaignId ? String(campaignId) : null,
-    companyName: o?.company?.name ?? '',
-    intermediaryName: o?.intermediary?.name ?? '',
-    intermediaryType: o?.intermediaryType ?? null,
+    companyId: o?.company?.id ?? null,
+    intermediaryId: o?.intermediary?.id ?? null,
     contactIds: o?.contacts.map((c) => c.id) ?? [],
     platform: o?.platform ?? '',
     contractType: o?.contractType ?? '',
@@ -93,9 +92,8 @@ function toInput(v: Values, o?: OpportunityDetail): OpportunityInput {
     title: text(v.title),
     stageId: v.stageId ? Number(v.stageId) : undefined,
     campaignId: Number(v.campaignId),
-    companyName: text(v.companyName),
-    intermediaryName: text(v.intermediaryName),
-    intermediaryType: text(v.intermediaryName) ? v.intermediaryType : null,
+    companyId: v.companyId,
+    intermediaryId: v.intermediaryId,
     contactIds: v.contactIds,
     platform: text(v.platform),
     contractType: text(v.contractType),
@@ -144,18 +142,13 @@ export function OpportunityForm({
     opportunity && !opportunity.followUp.planned && opportunity.followUp.status !== 'NONE'
       ? opportunity.followUp.date
       : null
-  const companyNames = companies.map((c) => c.name)
-  /** Adresse d'une entreprise connue, d'après son nom (casse ignorée). */
-  const addressOf = (name: string) =>
-    companies.find((c) => c.name.localeCompare(name.trim(), 'fr', { sensitivity: 'base' }) === 0)
-      ?.address ?? null
 
   const form = useForm<Values>({
     initialValues: initialValues(opportunity, defaultCampaignId, stages[0]?.id),
     validate: {
       campaignId: (v) => (v ? null : 'Choisir une campagne'),
-      companyName: (v, all) =>
-        v.trim() || all.intermediaryName.trim()
+      companyId: (v, all) =>
+        v !== null || all.intermediaryId !== null
           ? null
           : "Renseigner l'entreprise, ou au moins l'intermédiaire",
       url: (v) => (!v.trim() || /^https?:\/\//i.test(v.trim()) ? null : 'URL invalide'),
@@ -164,15 +157,14 @@ export function OpportunityForm({
     },
   })
 
-  const companyInput = form.getInputProps('companyName')
   /**
    * Choisir une entreprise qui a une adresse préremplit le lieu, s'il est vide ou
    * s'il reprenait l'adresse de l'entreprise précédente (un lieu saisi est gardé).
    */
-  const changeCompany = (name: string) => {
-    const previous = addressOf(form.values.companyName)
-    companyInput.onChange(name)
-    const address = addressOf(name)
+  const changeCompany = (company: Company | null) => {
+    const previous = companies.find((c) => c.id === form.values.companyId)?.address
+    form.setFieldValue('companyId', company?.id ?? null)
+    const address = company?.address
     const location = form.values.location.trim()
     if (address && (!location || location === previous)) form.setFieldValue('location', address)
   }
@@ -181,13 +173,20 @@ export function OpportunityForm({
     <form onSubmit={form.onSubmit((v) => onSubmit(toInput(v, opportunity)))}>
       <Stack>
         <SimpleGrid cols={{ base: 1, sm: 2 }}>
-          <Autocomplete
+          <CompanySelect
             label="Entreprise"
             description="Là où tu travailleras · vide si encore inconnue"
-            data={companyNames}
-            data-autofocus
-            {...companyInput}
+            value={form.values.companyId}
             onChange={changeCompany}
+            error={form.errors.companyId}
+            autoFocus
+          />
+          <CompanySelect
+            intermediary
+            label="Intermédiaire"
+            description="Cabinet, portage… · vide si en direct"
+            value={form.values.intermediaryId}
+            onChange={(c) => form.setFieldValue('intermediaryId', c?.id ?? null)}
           />
           <Select
             label="Étape"
@@ -196,31 +195,17 @@ export function OpportunityForm({
             allowDeselect={false}
             {...form.getInputProps('stageId')}
           />
-          <Autocomplete
-            label="Intermédiaire"
-            description="Apporteur d'affaires, portage, cabinet… · vide si en direct"
-            data={companyNames}
-            {...form.getInputProps('intermediaryName')}
-          />
           <Select
-            label="Type d'intermédiaire"
-            description="Liste modifiable dans les paramètres"
-            data={lists?.INTERMEDIARY_TYPE ?? []}
-            disabled={!form.values.intermediaryName.trim()}
-            clearable
-            {...form.getInputProps('intermediaryType')}
+            label="Campagne"
+            description="Recherche à laquelle la piste appartient"
+            data={campaigns.map((c) => ({
+              value: String(c.id),
+              label: c.endDate ? `${c.name} (terminée)` : c.name,
+            }))}
+            allowDeselect={false}
+            {...form.getInputProps('campaignId')}
           />
         </SimpleGrid>
-        <Select
-          label="Campagne"
-          description="Recherche à laquelle la piste appartient"
-          data={campaigns.map((c) => ({
-            value: String(c.id),
-            label: c.endDate ? `${c.name} (terminée)` : c.name,
-          }))}
-          allowDeselect={false}
-          {...form.getInputProps('campaignId')}
-        />
 
         <Divider label="Poste" labelPosition="left" />
         <SimpleGrid cols={{ base: 1, sm: 2 }}>
@@ -254,7 +239,7 @@ export function OpportunityForm({
         <ContactsPicker
           value={form.values.contactIds}
           onChange={(ids) => form.setFieldValue('contactIds', ids)}
-          defaultCompany={text(form.values.intermediaryName) ?? text(form.values.companyName)}
+          defaultCompanyId={form.values.intermediaryId ?? form.values.companyId}
         />
 
         <Divider label="Conditions" labelPosition="left" />

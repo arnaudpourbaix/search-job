@@ -4,11 +4,12 @@ import { Test } from '@nestjs/testing';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { type Http, signIn } from './auth.js';
+import { companyIdOf } from './company-id.js';
 import { PrismaExceptionFilter } from '../src/common/prisma-exception.filter.js';
 
 type ContactRef = {
   id: number;
-  name: string;
+  name: string | null;
   title: string | null;
   email: string | null;
   phone: string | null;
@@ -89,11 +90,11 @@ describe('Contacts (e2e)', () => {
     await app.close();
   });
 
-  it('crée un contact avec sa société (créée si inconnue)', async () => {
+  it('crée un contact avec son entreprise', async () => {
     const c = await createContact({
       name: name('Julie Martin'),
       title: 'Chargée de recrutement',
-      companyName: 'Cabinet ' + tag,
+      companyId: await companyIdOf(http, 'Cabinet ' + tag),
       email: 'julie@cabinet.test',
       phone: '06 12 34 56 78',
       linkedin: 'https://www.linkedin.com/in/julie',
@@ -116,13 +117,60 @@ describe('Contacts (e2e)', () => {
       .expect(400);
     await http()
       .post('/contacts')
-      .send({ name: name('julie martin'), companyName: 'Cabinet ' + tag })
+      .send({
+        name: name('julie martin'),
+        companyId: await companyIdOf(http, 'Cabinet ' + tag),
+      })
       .expect(409);
     // Homonyme dans une autre société : accepté.
     await createContact({
       name: name('Julie Martin'),
-      companyName: 'Autre ' + tag,
+      companyId: await companyIdOf(http, 'Autre ' + tag),
     });
+  });
+
+  it('accepte un contact sans nom, avec un email ou un téléphone', async () => {
+    const companyId = await companyIdOf(http, 'Anonyme ' + tag);
+    const c = await createContact({
+      companyId,
+      email: 'rh@anonyme.test',
+      phone: '01 02 03 04 05',
+    });
+    expect(c).toMatchObject({ name: null, email: 'rh@anonyme.test' });
+    // Mêmes coordonnées dans la même entreprise : doublon.
+    await http()
+      .post('/contacts')
+      .send({ companyId, email: 'RH@anonyme.test' })
+      .expect(409);
+    await http()
+      .post('/contacts')
+      .send({ companyId, phone: '01 02 03 04 05' })
+      .expect(409);
+    await createContact({ companyId, phone: '01 99 99 99 99' });
+
+    const o = await createOpportunity({ companyId, contactIds: [c.id] });
+    expect((await detail(o)).contacts[0].name).toBeNull();
+
+    // Sans nom, il faut garder une coordonnée ; le nom peut être ajouté puis retiré.
+    await http()
+      .patch('/contacts/' + c.id)
+      .send({ email: null, phone: null })
+      .expect(400);
+    await http()
+      .patch('/contacts/' + c.id)
+      .send({ name: name('Nora') })
+      .expect(200);
+    await http()
+      .patch('/contacts/' + c.id)
+      .send({ name: '' })
+      .expect(200);
+  });
+
+  it('refuse une entreprise inconnue', async () => {
+    await http()
+      .post('/contacts')
+      .send({ name: name('Z'), companyId: 999999 })
+      .expect(400);
   });
 
   it('recherche par nom, fonction ou société', async () => {
@@ -138,11 +186,11 @@ describe('Contacts (e2e)', () => {
     const julie = await createContact({ name: name('Julie') });
     const marc = await createContact({ name: name('Marc'), title: 'Manager' });
     const a = await createOpportunity({
-      companyName: 'Client A ' + tag,
+      companyId: await companyIdOf(http, 'Client A ' + tag),
       contactIds: [julie.id, marc.id],
     });
     const b = await createOpportunity({
-      companyName: 'Client B ' + tag,
+      companyId: await companyIdOf(http, 'Client B ' + tag),
       contactIds: [julie.id],
     });
     expect((await detail(a)).contacts.map((c) => c.id)).toEqual([
@@ -181,7 +229,9 @@ describe('Contacts (e2e)', () => {
 
   it("l'interlocuteur d'un échange rejoint les contacts de la piste", async () => {
     const sophie = await createContact({ name: name('Sophie') });
-    const o = await createOpportunity({ companyName: 'Client C ' + tag });
+    const o = await createOpportunity({
+      companyId: await companyIdOf(http, 'Client C ' + tag),
+    });
     await http()
       .post(`/opportunities/${o}/interactions`)
       .send({ date: '2026-11-10', summary: 'Appel', contactId: sophie.id })
@@ -221,7 +271,11 @@ describe('Contacts (e2e)', () => {
     const updated = (
       await http()
         .patch('/contacts/' + c.id)
-        .send({ phone: null, title: 'RH', companyName: 'Soc ' + tag })
+        .send({
+          phone: null,
+          title: 'RH',
+          companyId: await companyIdOf(http, 'Soc ' + tag),
+        })
         .expect(200)
     ).body as Contact;
     expect(updated).toMatchObject({
@@ -235,7 +289,7 @@ describe('Contacts (e2e)', () => {
       .expect(400);
 
     const o = await createOpportunity({
-      companyName: 'Client D ' + tag,
+      companyId: await companyIdOf(http, 'Client D ' + tag),
       contactIds: [c.id],
     });
     await http()
@@ -257,7 +311,9 @@ describe('Contacts (e2e)', () => {
   it("les interlocuteurs d'un entretien rejoignent les contacts de la piste", async () => {
     const rh = await createContact({ name: name('RH'), title: 'RH' });
     const lead = await createContact({ name: name('Lead'), title: 'Lead dev' });
-    const o = await createOpportunity({ companyName: 'Client E ' + tag });
+    const o = await createOpportunity({
+      companyId: await companyIdOf(http, 'Client E ' + tag),
+    });
     type Round = { id: number; contacts: ContactRef[] };
     const rounds = async () =>
       (

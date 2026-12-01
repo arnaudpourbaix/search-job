@@ -1,4 +1,5 @@
 import { Text, type MantineSize } from '@mantine/core'
+import { contactName } from '../contacts.ts'
 import type { ContactRef } from '../types.ts'
 
 /**
@@ -20,12 +21,13 @@ export function ContactNames({
     <Text size={size} lineClamp={lineClamp}>
       avec{' '}
       {contacts.map((c, i) => {
-        const detail = c.title ?? c.company?.name
+        // Sans nom, l'entreprise ou la fonction en tient déjà lieu.
+        const detail = c.name ? (c.title ?? c.company?.name) : c.company && c.title
         return (
           <span key={c.id}>
             {i > 0 && ', '}
             <Text span size={size} fw={500}>
-              {c.name}
+              {contactName(c)}
             </Text>
             {detail && (
               <Text span size={size} c="dimmed">

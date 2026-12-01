@@ -4,14 +4,16 @@ import { Test } from '@nestjs/testing';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { type Http, signIn } from './auth.js';
+import { companyIdOf } from './company-id.js';
 import { PrismaExceptionFilter } from '../src/common/prisma-exception.filter.js';
 
 type Company = {
   id: number;
   name: string;
   address: string | null;
+  intermediaryType: string | null;
   notes: string | null;
-  contacts: { id: number; name: string; title: string | null }[];
+  contacts: { id: number; name: string | null; title: string | null }[];
   opportunities: { id: number; role: 'CLIENT' | 'INTERMEDIARY' }[];
 };
 
@@ -60,6 +62,7 @@ describe('Companies (e2e)', () => {
       .send({
         name: `  ${name('Acme')}  `,
         address: '  12 rue de la Paix,   75002 Paris ',
+        intermediaryType: ' Société de portage ',
         notes: 'Client grands comptes',
       })
       .expect(201);
@@ -67,6 +70,7 @@ describe('Companies (e2e)', () => {
       id: expect.any(Number),
       name: name('Acme'),
       address: '12 rue de la Paix, 75002 Paris',
+      intermediaryType: 'Société de portage',
       notes: 'Client grands comptes',
       contacts: [],
       opportunities: [],
@@ -84,19 +88,33 @@ describe('Companies (e2e)', () => {
     const contact = (
       await http()
         .post('/contacts')
-        .send({ name: name('Paul'), title: 'Commercial', companyName: esn })
+        .send({
+          name: name('Paul'),
+          title: 'Commercial',
+          companyId: await companyIdOf(http, esn),
+        })
         .expect(201)
     ).body as { id: number; company: { id: number } };
     const opportunity = (
       await http()
         .post('/opportunities')
-        .send({ campaignId, companyName: client, intermediaryName: esn })
+        .send({
+          campaignId,
+          companyId: await companyIdOf(http, client),
+          intermediaryId: await companyIdOf(http, esn),
+        })
         .expect(201)
     ).body as { id: number; company: { id: number } };
 
     const esnRow = (await find(contact.company.id))!;
     expect(esnRow.contacts).toEqual([
-      { id: contact.id, name: name('Paul'), title: 'Commercial' },
+      {
+        id: contact.id,
+        name: name('Paul'),
+        title: 'Commercial',
+        email: null,
+        phone: null,
+      },
     ]);
     expect(esnRow.opportunities).toEqual([
       expect.objectContaining({ id: opportunity.id, role: 'INTERMEDIARY' }),
@@ -162,13 +180,16 @@ describe('Companies (e2e)', () => {
     const contact = (
       await http()
         .post('/contacts')
-        .send({ name: name('Léa'), companyName })
+        .send({
+          name: name('Léa'),
+          companyId: await companyIdOf(http, companyName),
+        })
         .expect(201)
     ).body as { id: number; company: { id: number } };
     const opportunity = (
       await http()
         .post('/opportunities')
-        .send({ campaignId, companyName })
+        .send({ campaignId, companyId: await companyIdOf(http, companyName) })
         .expect(201)
     ).body as { id: number };
 

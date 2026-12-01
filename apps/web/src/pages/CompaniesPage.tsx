@@ -21,7 +21,7 @@ import { Link, useSearchParams } from 'react-router'
 import { useCompanyMutations } from '../companies.ts'
 import { openCompanyModal } from '../companyModal.tsx'
 import { PlaceLink } from '../components/PlaceLink.tsx'
-import { normalizeSearch } from '../contacts.ts'
+import { contactName, normalizeSearch } from '../contacts.ts'
 import { useCompanies } from '../queries.ts'
 import { plural } from '../settings.ts'
 import type { Company } from '../types.ts'
@@ -43,6 +43,13 @@ function NameCell({ c }: { c: Company }) {
       >
         {c.name}
       </Anchor>
+      {c.intermediaryType && (
+        <div>
+          <Badge size="sm" variant="light" color="gray" style={{ textTransform: 'none' }}>
+            {c.intermediaryType}
+          </Badge>
+        </div>
+      )}
       {c.address && (
         <div>
           <PlaceLink place={c.address} size="xs" />
@@ -68,8 +75,8 @@ function Contacts({ c }: { c: Company }) {
     <Stack gap={2}>
       {c.contacts.map((p) => (
         <Text key={p.id} size="sm" lineClamp={1}>
-          {p.name}
-          {p.title && (
+          {contactName(p)}
+          {p.name && p.title && (
             <Text span size="sm" c="dimmed">
               {' · '}
               {p.title}
@@ -222,7 +229,11 @@ export function CompaniesPage() {
 
   const q = normalizeSearch(search)
   const companies = (data ?? []).filter(
-    (c) => !q || normalizeSearch(`${c.name} ${c.address ?? ''} ${c.notes ?? ''}`).includes(q),
+    (c) =>
+      !q ||
+      normalizeSearch(
+        [c.name, c.intermediaryType, c.address, c.notes].filter(Boolean).join(' '),
+      ).includes(q),
   )
 
   return (
@@ -241,11 +252,12 @@ export function CompaniesPage() {
         </Button>
       </Group>
       <Text size="sm" c="dimmed" mt={-8}>
-        Clients, ESN, cabinets… Elles se créent d'elles-mêmes depuis les pistes et les contacts.
+        Clients, ESN, cabinets… Elles s'ajoutent ici, ou avec le bouton « + » depuis une piste ou un
+        contact.
       </Text>
 
       <TextInput
-        placeholder="Rechercher (nom, adresse, notes)"
+        placeholder="Rechercher (nom, type, adresse, notes)"
         leftSection={<IconSearch size={16} />}
         value={search}
         onChange={(e) => setSearch(e.currentTarget.value)}

@@ -6,15 +6,19 @@ export type Stage = { id: number; label: string; color: string; kind: StageKind 
 
 export type Ref = { id: number; name: string }
 
+/** Intermédiaire d'une piste, avec son type (porté par l'entreprise). */
+export type IntermediaryRef = Ref & { intermediaryType: string | null }
+
 /** Contact du carnet, tel qu'affiché sur une piste ou un échange. */
 export type ContactRef = {
   id: number
-  name: string
+  /** null tant qu'on n'a que ses coordonnées (affichage : contactName). */
+  name: string | null
   /** Fonction : recruteur, RH, lead dev… */
   title: string | null
   email: string | null
   phone: string | null
-  /** Société du contact (intermédiaire ou client). */
+  /** Entreprise du contact (intermédiaire ou client). */
   company: Ref | null
 }
 
@@ -41,19 +45,21 @@ export type Contact = ContactRef & {
 export type Company = Ref & {
   /** Adresse ; préremplit le lieu des pistes chez cette entreprise. */
   address: string | null
+  /** ESN, cabinet de recrutement… ; null pour un client final. */
+  intermediaryType: string | null
   notes: string | null
-  contacts: { id: number; name: string; title: string | null }[]
+  contacts: Omit<ContactRef, 'company'>[]
   /** Pistes où elle est le client (CLIENT) ou l'intermédiaire (INTERMEDIARY). */
   opportunities: (Contact['opportunities'][number] & { role: 'CLIENT' | 'INTERMEDIARY' })[]
 }
 
-export type CompanyInput = { name: string; address: string | null; notes: string | null }
+export type CompanyInput = Pick<Company, 'name' | 'address' | 'intermediaryType' | 'notes'>
 
 /** Corps envoyé pour créer / modifier un contact (null = effacer). */
 export type ContactInput = {
-  name: string
+  name: string | null
   title: string | null
-  companyName: string | null
+  companyId: number | null
   email: string | null
   phone: string | null
   linkedin: string | null
@@ -111,8 +117,7 @@ export type OpportunitySummary = {
   /** Entreprise où l'on travaillerait (null si encore inconnue). */
   company: Ref | null
   /** Intermédiaire éventuel : apporteur d'affaires, portage, cabinet de recrutement… */
-  intermediary: Ref | null
-  intermediaryType: string | null
+  intermediary: IntermediaryRef | null
   /** Interlocuteurs, choisis dans le carnet. */
   contacts: ContactRef[]
   tags: string[]
@@ -222,9 +227,8 @@ export type OpportunityInput = {
   tjmMax: number | null
   url: string | null
   notes: string | null
-  companyName: string | null
-  intermediaryName: string | null
-  intermediaryType: string | null
+  companyId: number | null
+  intermediaryId: number | null
   /** Liste complète des contacts de la piste (identifiants du carnet). */
   contactIds: number[]
   tags: string[]

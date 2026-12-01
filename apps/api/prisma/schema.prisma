@@ -102,6 +102,8 @@ model Company {
   address   String?
   notes     String?
   createdAt DateTime @default(now())
+  /// Type d'intermédiaire (valeur de RefList « INTERMEDIARY_TYPE ») ; null pour un client final.
+  intermediaryType String?
 
   userId Int
   user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -116,7 +118,8 @@ model Company {
 /// Carnet de contacts : partagé entre toutes les pistes et campagnes.
 model Contact {
   id        Int      @id @default(autoincrement())
-  name      String
+  /// Inconnu tant qu'on n'a qu'un email ou un téléphone (l'un des trois est obligatoire).
+  name      String?
   title     String? // Fonction, ex. « Recruteur », « Lead dev »
   email     String?
   phone     String?
@@ -185,7 +188,6 @@ model Opportunity {
   /// Intermédiaire éventuel, quel que soit le contrat.
   intermediaryId   Int?
   intermediary     Company? @relation("OpportunityIntermediary", fields: [intermediaryId], references: [id], onDelete: SetNull)
-  intermediaryType String? // Valeur de RefList « INTERMEDIARY_TYPE »
 
   /// Interlocuteurs de la piste, choisis dans le carnet.
   contacts OpportunityContact[]

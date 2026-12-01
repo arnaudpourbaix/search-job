@@ -1,4 +1,4 @@
-import type { Day, OpportunitySummary, Stage, StageKind } from './types.ts'
+import type { Day, OpportunitySummary, Ref, Stage, StageKind } from './types.ts'
 
 /** Natures d'étape qui clôturent une piste. */
 export const CLOSED_KINDS: StageKind[] = ['WON', 'LOST']
@@ -109,7 +109,9 @@ export function formatPay(
   return parts.length ? parts.join(' · ') : null
 }
 
-type Named = Pick<OpportunitySummary, 'company' | 'intermediary' | 'reference'>
+type Named = Pick<OpportunitySummary, 'company' | 'reference'> & {
+  intermediary: Ref | null
+}
 
 /** Nom affiché d'une piste : l'entreprise, ou « Entreprise inconnue ». */
 export function opportunityName(o: Named): string {

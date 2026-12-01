@@ -4,6 +4,7 @@ import { Test } from '@nestjs/testing';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { type Http, signIn } from './auth.js';
+import { companyIdOf } from './company-id.js';
 import { PrismaExceptionFilter } from '../src/common/prisma-exception.filter.js';
 import { stageIds } from './stages.js';
 
@@ -12,8 +13,7 @@ type Opportunity = {
   reference: string | null;
   stage: { id: number; label: string; kind: string };
   company: { name: string } | null;
-  intermediary: { name: string } | null;
-  intermediaryType: string | null;
+  intermediary: { name: string; intermediaryType: string | null } | null;
   contacts: { id: number; name: string; email: string | null }[];
   tags: string[];
   firstContactAt: string | null;
@@ -64,6 +64,10 @@ describe('Opportunities (e2e)', () => {
   let id: number;
 
   it('crée une piste avec entreprise, intermédiaire, contact et tags', async () => {
+    await http()
+      .post('/companies')
+      .send({ name: 'Acme', intermediaryType: "Apporteur d'affaires" })
+      .expect(201);
     const jane = (
       (
         await http()
@@ -71,7 +75,7 @@ describe('Opportunities (e2e)', () => {
           .send({
             name: 'Jane Doe ' + Date.now(),
             email: 'jane@acme.test',
-            companyName: 'Acme',
+            companyId: await companyIdOf(http, 'Acme'),
           })
           .expect(201)
       ).body as { id: number }
@@ -79,9 +83,8 @@ describe('Opportunities (e2e)', () => {
     const res = await http()
       .post('/opportunities')
       .send({
-        companyName: 'Globex',
-        intermediaryName: 'Acme',
-        intermediaryType: "Apporteur d'affaires",
+        companyId: await companyIdOf(http, 'Globex'),
+        intermediaryId: await companyIdOf(http, 'Acme'),
         contactIds: [jane, jane],
         tags: ['Angular', ' NestJS ', 'Angular'],
         tjmMin: 500,
@@ -94,7 +97,7 @@ describe('Opportunities (e2e)', () => {
     expect(o.reference).toBeNull();
     expect(o.company?.name).toBe('Globex');
     expect(o.intermediary?.name).toBe('Acme');
-    expect(o.intermediaryType).toBe("Apporteur d'affaires");
+    expect(o.intermediary?.intermediaryType).toBe("Apporteur d'affaires");
     expect(o.contacts).toEqual([
       expect.objectContaining({ id: jane, email: 'jane@acme.test' }),
     ]);
@@ -104,9 +107,15 @@ describe('Opportunities (e2e)', () => {
 
   it('exige au moins une entreprise ou un intermédiaire (400)', async () => {
     await http().post('/opportunities').send({ title: 'Dev' }).expect(400);
+    await http().post('/opportunities').send({ companyId: 999999 }).expect(400);
+    // Plus de création implicite : un nom libre est ignoré.
+    await http()
+      .post('/opportunities')
+      .send({ companyName: 'Libre' })
+      .expect(400);
     await http()
       .patch('/opportunities/' + id)
-      .send({ companyName: null, intermediaryName: null })
+      .send({ companyId: null, intermediaryId: null })
       .expect(400);
   });
 
@@ -138,7 +147,7 @@ describe('Opportunities (e2e)', () => {
   it('valide les entrées (400)', async () => {
     await http()
       .post('/opportunities')
-      .send({ companyName: 'X', stageId: 'NOPE' })
+      .send({ companyId: await companyIdOf(http, 'X'), stageId: 'NOPE' })
       .expect(400);
     await http()
       .post('/opportunities/' + id + '/actions')
@@ -237,13 +246,13 @@ describe('Opportunities (e2e)', () => {
     expect(after.actions.at(-1)?.doneAt).not.toBeNull();
   });
 
-  it('met à jour, retire l’intermédiaire (et son type) et remplace les tags', async () => {
+  it('met à jour, retire l’intermédiaire et remplace les tags', async () => {
     const res = await http()
       .patch('/opportunities/' + id)
       .send({
         stageId: stages['Échange recruteur'],
         reference: 'REF-42',
-        intermediaryName: null,
+        intermediaryId: null,
         tags: ['Java'],
         contactIds: [],
       })
@@ -252,7 +261,6 @@ describe('Opportunities (e2e)', () => {
     expect(o.stage.label).toBe('Échange recruteur');
     expect(o.reference).toBe('REF-42');
     expect(o.intermediary).toBeNull();
-    expect(o.intermediaryType).toBeNull();
     expect(o.contacts).toEqual([]);
     expect(o.tags).toEqual(['Java']);
     expect(o.company?.name).toBe('Globex');
@@ -261,7 +269,10 @@ describe('Opportunities (e2e)', () => {
   it('accepte une piste sans entreprise connue (intermédiaire seul)', async () => {
     const res = await http()
       .post('/opportunities')
-      .send({ intermediaryName: 'Edwyn', contractType: 'Freelance' })
+      .send({
+        intermediaryId: await companyIdOf(http, 'Edwyn'),
+        contractType: 'Freelance',
+      })
       .expect(201);
     const o = res.body as Opportunity;
     expect(o.company).toBeNull();
@@ -271,7 +282,10 @@ describe('Opportunities (e2e)', () => {
   it('signale une entreprise proposée sur plusieurs pistes', async () => {
     await http()
       .post('/opportunities')
-      .send({ companyName: 'Globex', intermediaryName: 'Autre ESN' })
+      .send({
+        companyId: await companyIdOf(http, 'Globex'),
+        intermediaryId: await companyIdOf(http, 'Autre ESN'),
+      })
       .expect(201);
     const list = (await http().get('/opportunities').expect(200))
       .body as Opportunity[];

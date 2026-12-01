@@ -122,7 +122,7 @@ function RoundForm({
           value={form.values.contactIds}
           onChange={(ids) => form.setFieldValue('contactIds', ids)}
           opportunityContacts={o.contacts}
-          defaultCompany={o.company?.name ?? o.intermediary?.name ?? null}
+          defaultCompanyId={o.company?.id ?? o.intermediary?.id ?? null}
         />
         <Select
           label="Statut"
