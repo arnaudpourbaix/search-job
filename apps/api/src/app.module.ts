@@ -9,6 +9,7 @@ import { CampaignsModule } from './campaigns/campaigns.module.js';
 import { CompaniesModule } from './companies/companies.module.js';
 import { ContactsModule } from './contacts/contacts.module.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
+import { EnvironmentController } from './environment.controller.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { OpportunitiesModule } from './opportunities/opportunities.module.js';
 import { API_ROOT } from './paths.js';
@@ -34,7 +35,7 @@ import { SettingsModule } from './settings/settings.module.js';
     ContactsModule,
     DashboardModule,
   ],
-  controllers: [AppController],
+  controllers: [AppController, EnvironmentController],
   providers: [AppService],
 })
 export class AppModule {}

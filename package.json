@@ -6,8 +6,12 @@
     "packages/*"
   ],
   "scripts": {
+    "dev": "concurrently -k -n api,web -c blue,green \"npm:dev:api\" \"npm:dev:web:after-api\"",
+    "dev:prod": "concurrently -k -n api,web -c red,green \"npm:dev:api:prod\" \"npm:dev:web:after-api\"",
     "dev:api": "npm run start:dev -w api",
+    "dev:api:prod": "npm run start:dev:prod -w api",
     "dev:web": "npm run dev -w web",
+    "dev:web:after-api": "wait-on -t 120000 tcp:localhost:3000 && npm run dev:web",
     "build": "npm run build -w api && npm run build -w web"
   },
   "allowScripts": {
@@ -15,5 +19,9 @@
     "prisma@7.10.1": true,
     "@prisma/engines@7.10.1": true,
     "esbuild": false
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.5",
+    "wait-on": "^9.5.1"
   }
 }

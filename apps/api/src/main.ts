@@ -1,4 +1,4 @@
-import { ValidationPipe } from '@nestjs/common';
+import { Logger, ValidationPipe } from '@nestjs/common';
 import { HttpAdapterHost, NestFactory } from '@nestjs/core';
 import type { RequestHandler } from 'express';
 import * as helmetModule from 'helmet';
@@ -46,7 +46,9 @@ const app = await createApp();
 if (process.env.VERCEL) {
   await app.init();
 } else {
-  await app.listen(process.env.PORT ?? 3000);
+  const port = process.env.PORT ?? 3000;
+  await app.listen(port);
+  new Logger('Bootstrap').log(`API prête sur http://localhost:${port}/api`);
 }
 
 export default app.getHttpAdapter().getInstance() as RequestHandler;

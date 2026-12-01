@@ -16,9 +16,22 @@ cd apps/api && neon checkout dev   # lie la branche Neon « dev » et remplit ap
 cd ../..
 npm run db:migrate -w api          # applique les migrations sur la branche dev
 
+npm run dev                        # lance l'API et le front ensemble (Ctrl+C arrête les deux)
 npm run dev:api                    # API NestJS sur http://localhost:3000/api
 npm run dev:web                    # Front React sur http://localhost:5173
+
+npm run dev:prod                   # idem, mais l'API utilise la base de PRODUCTION
+npm run dev:api:prod               # API seule sur la base de production
 ```
+
+`dev:prod` demande les URLs de la branche Neon `main` à la CLI `neon` à chaque lancement (rien
+n'est écrit sur le disque, `.env` reste sur dev). Les modifications portent alors sur les
+vraies données.
+
+Hors production, le front affiche en permanence l'environnement : liseré en haut de l'écran,
+pastille en bas à gauche et préfixe dans le titre de l'onglet — **orange** `[DEV]` sur la base
+dev, **rouge** `[PROD]` sur la base de production. Il le demande à l'API (`/api/environment`,
+d'après `NEON_BRANCH`) ; l'API déployée en production ne renvoie que `{ production: true }`.
 
 ### Connexion
 

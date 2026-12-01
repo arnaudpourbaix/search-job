@@ -14,6 +14,7 @@ import { BrowserRouter } from 'react-router'
 import App from './App.tsx'
 import { setUnauthorizedHandler } from './api.ts'
 import { signedOut } from './auth.ts'
+import { EnvironmentBadge } from './components/EnvironmentBadge.tsx'
 import { queryClient } from './queries.ts'
 import { theme } from './theme.ts'
 
@@ -27,6 +28,7 @@ createRoot(document.getElementById('root')!).render(
           <BrowserRouter>
             <ModalsProvider>
               <Notifications position="top-right" />
+              <EnvironmentBadge />
               <App />
             </ModalsProvider>
           </BrowserRouter>
