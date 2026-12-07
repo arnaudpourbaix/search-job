@@ -143,31 +143,120 @@ const withoutGender = (title: string) =>
     .trim();
 
 /**
+ * Lignes que LinkedIn ajoute sous une offre (« Cette entreprise recrute activement »,
+ * « Candidature simplifiée », « 3 anciens élèves travaillent ici »…) : ni intitulé,
+ * ni société, ni lieu.
+ */
+const LINKEDIN_BADGES = [
+  /recrute activement/i,
+  /recrutement actif/i,
+  /actively (hiring|recruiting)/i,
+  /candidature simplifi/i,
+  /easy apply/i,
+  /^promu(e|\(e\))?$/i,
+  /^promoted$/i,
+  /^(nouveau|nouvelle|new)$/i,
+  /\banciens? (élèves|collègues)\b/i,
+  /\brelations?\b.*\b(travaill|ici)\b/i,
+  /\bcandidats?\b/i,
+  /\bapplicants?\b/i,
+];
+const isBadge = (line: string) => LINKEDIN_BADGES.some((re) => re.test(line));
+
+/** Entités courantes d'un texte HTML (&amp;, &#39;…). */
+const decodeEntities = (s: string) =>
+  s
+    .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([\da-f]+);/gi, (_, n: string) =>
+      String.fromCodePoint(parseInt(n, 16)),
+    )
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+
+interface LinkedInCard {
+  title: string | null;
+  company: string | null;
+  location: string | null;
+  mode: string | null;
+}
+
+/**
+ * Cartes HTML des offres : intitulé (texte du lien) et « Société · Lieu (Hybride) »
+ * (premier paragraphe qui contient « · »).
+ */
+function linkedInCards(html: string): Map<string, LinkedInCard> {
+  const cards = new Map<string, LinkedInCard>();
+  for (const card of html.split(/data-test-id="job-card"/).slice(1)) {
+    const id = card.match(/jobs\/view\/(\d+)/)?.[1];
+    if (!id || cards.has(id)) continue;
+    const texts = (re: RegExp) =>
+      [...card.matchAll(re)]
+        .map((m) => decodeEntities(m[1]).replace(/\s+/g, ' ').trim())
+        .filter((t) => t && !isBadge(t));
+    const title = texts(/<a\b[^>]*>([^<]+)<\/a>/g)[0] ?? null;
+    const line =
+      texts(/<p\b[^>]*>([^<]+)<\/p>/g).find((t) => t.includes(' · ')) ?? null;
+    let company: string | null = null;
+    let location: string | null = null;
+    let mode: string | null = null;
+    if (line) {
+      const at = line.lastIndexOf(' · ');
+      company = line.slice(0, at).trim() || null;
+      const place = line.slice(at + 3).trim();
+      mode = place.match(/\(([^()]+)\)\s*$/)?.[1]?.trim() ?? null;
+      location = place.replace(/\s*\([^()]+\)\s*$/, '').trim() || null;
+    }
+    cards.set(id, { title, company, location, mode });
+  }
+  return cards;
+}
+
+/**
+ * Lignes de l'offre dans le texte brut : le bloc qui précède « Voir l'offre d'emploi »,
+ * depuis la ligne vide ou le séparateur précédent, sans les badges de LinkedIn.
+ */
+function blockBefore(lines: string[], index: number): string[] {
+  const block: string[] = [];
+  for (let i = index - 1; i >= 0; i--) {
+    const line = lines[i].trim();
+    if (!line || /^-{3,}$/.test(line) || /https?:\/\//.test(line)) break;
+    block.unshift(line);
+  }
+  // L'intitulé est toujours en tête ; les badges viennent après.
+  return block.filter((line, i) => i === 0 || !isBadge(line));
+}
+
+/**
  * Offres d'emploi LinkedIn (alertes, « offres similaires »). Texte brut :
  *   Lead Developer Fullstack – Dominante Front-end - F/H/X
  *   CACD2 - Crédit Agricole Conseil & Développement Digital
  *   Paris
+ *   Cette entreprise recrute activement      ← badge éventuel, ignoré
  *   Voir l’offre d’emploi : https://www.linkedin.com/comm/jobs/view/4491573374/?…
- * Le HTML, s'il est fourni, donne en plus le mode de travail (« Paris (Hybride) »).
+ * Le HTML, s'il est fourni, donne en plus le mode de travail (« Paris (Hybride) ») et
+ * complète une offre dont le texte brut est incomplet.
  */
 export function parseLinkedInJobs(body: string, html = ''): AlertOffer[] {
-  // Mode de travail par offre : « Société · Lieu (Hybride) » dans la carte HTML.
-  const modes = new Map<string, string>();
-  for (const card of html.split(/data-test-id="job-card"/).slice(1)) {
-    const id = card.match(/jobs\/view\/(\d+)/)?.[1];
-    const line = card.match(/<p[^>]*>\s*([^<]+?)\s*<\/p>/)?.[1];
-    const mode = line?.match(/\(([^()]+)\)\s*$/)?.[1];
-    if (id && mode) modes.set(id, mode.trim());
-  }
-
+  const cards = linkedInCards(html);
   const offers = new Map<string, AlertOffer>();
-  const pattern =
-    /([^\n]+)\n([^\n]+)\n([^\n]+)\nVoir l[’']offre d[’']emploi\s*:\s*https:\/\/www\.linkedin\.com\/(?:comm\/)?jobs\/view\/(\d+)/g;
-  for (const m of body.matchAll(pattern)) {
-    const [, rawTitle, company, location, id] = m.map((v) => v?.trim());
-    if (offers.has(id)) continue;
+  const lines = body.split(/\r?\n/);
+  const link =
+    /^Voir l[’']offre d[’']emploi\s*:\s*https:\/\/www\.linkedin\.com\/(?:comm\/)?jobs\/view\/(\d+)/;
+  for (const [index, line] of lines.entries()) {
+    const id = line.trim().match(link)?.[1];
+    if (!id || offers.has(id)) continue;
+    const card = cards.get(id);
+    const [blockTitle, blockCompany, blockLocation] = blockBefore(lines, index);
+    const rawTitle = blockTitle ?? card?.title;
+    const company = blockCompany ?? card?.company;
+    const location = blockLocation ?? card?.location;
+    if (!rawTitle || !company || !location) continue;
     const title = withoutGender(rawTitle);
-    const mode = modes.get(id);
+    const mode = card?.mode;
     offers.set(id, {
       source: 'LinkedIn',
       externalId: `job:${id}`,

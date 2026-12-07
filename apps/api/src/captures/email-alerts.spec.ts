@@ -162,6 +162,58 @@ describe('parseLinkedInJobs', () => {
     expect(offers[0].extraction.remote).toBeUndefined();
   });
 
+  it('ignore les badges ajoutés sous une offre (« recrute activement »…)', () => {
+    const mail = [
+      'Votre alerte : Tech Lead Angular',
+      '',
+      'Tech Lead Angular H/F',
+      'Acme',
+      'Paris',
+      'Cette entreprise recrute activement',
+      'Candidature simplifiée',
+      'Voir l’offre d’emploi : https://www.linkedin.com/comm/jobs/view/4500000001/?trk=x',
+      '',
+      '---------------------------------------------------------',
+      '',
+      'Lead Developer',
+      'Globex',
+      'Lyon',
+      'Voir l’offre d’emploi : https://www.linkedin.com/comm/jobs/view/4500000002/?trk=x',
+    ].join('\n');
+    const html =
+      '<table data-test-id="job-card"><a href="https://www.linkedin.com/comm/jobs/view/4500000001/"> Tech Lead Angular H/F </a>' +
+      '<p> Cette entreprise recrute activement </p><p> Acme · Paris (Hybride) </p></table>';
+    const offers = parseLinkedInJobs(mail, html);
+    expect(offers.map((o) => o.extraction)).toEqual([
+      {
+        title: 'Tech Lead Angular',
+        client: 'Acme',
+        location: 'Paris',
+        remote: 'Hybride',
+        remoteDays: null,
+      },
+      { title: 'Lead Developer', client: 'Globex', location: 'Lyon' },
+    ]);
+    expect(offers[0].text).toBe(
+      'Tech Lead Angular H/F\nAcme · Paris (Hybride)',
+    );
+  });
+
+  it('complète une offre incomplète dans le texte brut avec la carte HTML', () => {
+    const mail =
+      'Tech Lead Angular\nVoir l’offre d’emploi : https://www.linkedin.com/comm/jobs/view/4500000003/';
+    const html =
+      '<td data-test-id="job-card"><a href="https://www.linkedin.com/comm/jobs/view/4500000003/">Tech Lead Angular</a>' +
+      '<p>Initech &amp; Co · Nantes (Sur site)</p></td>';
+    expect(parseLinkedInJobs(mail, html)[0].extraction).toEqual({
+      title: 'Tech Lead Angular',
+      client: 'Initech & Co',
+      location: 'Nantes',
+      remote: 'Sur site',
+      remoteDays: 0,
+    });
+  });
+
   it("est choisi pour les mails d'offres LinkedIn", () => {
     const from = 'LinkedIn <jobs-noreply@linkedin.com>';
     expect(
