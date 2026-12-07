@@ -23,8 +23,8 @@ Le script tourne chez Google : il doit joindre le site **déployé**
    avancés → Accéder au projet » si l'application n'est pas validée : c'est ton propre script).
    Le journal affiche le nombre d'offres envoyées.
 5. Choisir la fonction **`install`** → **Exécuter** : l'import se fait ensuite toutes les heures,
-   et l'API lit chaque minute la page d'une offre LinkedIn en attente (fonction
-   `readJobPages`). Après une mise à jour du script, relancer `install`.
+   et le script lit chaque minute la page d'une offre LinkedIn en attente pour l'API
+   (fonction `readJobPages`). Après une mise à jour du script, relancer `install`.
 
 `reset` fait tout réimporter (mails des 7 derniers jours) au passage suivant ; sans risque,
 les offres déjà reçues sont reconnues.

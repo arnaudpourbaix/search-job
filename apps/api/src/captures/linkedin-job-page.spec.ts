@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parseLinkedInJobPage } from './linkedin-job-page.js';
+import {
+  linkedInPageResult,
+  parseLinkedInJobPage,
+} from './linkedin-job-page.js';
 
 describe('parseLinkedInJobPage', () => {
   // Vraie réponse de jobs-guest/jobs/api/jobPosting/4491573374 (déc. 2026).
@@ -47,5 +50,40 @@ describe('parseLinkedInJobPage', () => {
       location: 'Paris',
     });
     expect(page.applicants).toBe('Plus de 100 candidats');
+  });
+});
+
+describe('linkedInPageResult', () => {
+  const html = readFileSync(
+    join(import.meta.dirname, 'fixtures', 'linkedin-job-page.html'),
+    'utf8',
+  );
+
+  it('page lue, offre disparue ou refus', () => {
+    expect(linkedInPageResult(200, html).status).toBe('ok');
+    expect(linkedInPageResult(404, undefined)).toEqual({ status: 'gone' });
+    expect(linkedInPageResult(429, undefined)).toEqual({
+      status: 'blocked',
+      reason: 'HTTP 429',
+    });
+    // Page de connexion à la place de l'offre.
+    expect(
+      linkedInPageResult(200, '<html><body>Sign in</body></html>'),
+    ).toEqual({ status: 'blocked', reason: 'page sans offre' });
+  });
+
+  it('lit le HTML allégé par le script Gmail', () => {
+    // Même allègement que lightenPage dans tools/gmail-alerts/Code.gs.
+    const light = html
+      .replace(/<(script|style|svg|code|head)\b[\s\S]*?<\/\1>/gi, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/\s(data-[\w-]+|aria-[\w-]+|style|alt|src|srcset)="[^"]*"/gi, '')
+      .replace(/\s+/g, ' ');
+    expect(light.length).toBeLessThan(90000);
+    const result = linkedInPageResult(200, light);
+    expect(result.status).toBe('ok');
+    expect(result.status === 'ok' && result.page).toEqual(
+      parseLinkedInJobPage(html),
+    );
   });
 });

@@ -20,7 +20,11 @@ import type {
 } from './captures.dto.js';
 import { parseAlertEmail } from './email-alerts.js';
 import { FreeWorkPages } from './free-work-page.js';
-import { LinkedInJobPages } from './linkedin-job-page.js';
+import {
+  LinkedInJobPages,
+  type LinkedInPageResult,
+  linkedInPageResult,
+} from './linkedin-job-page.js';
 import { destinationOf, formatMinutes, TransitTimes } from './transit.js';
 import {
   type Extraction,
@@ -36,6 +40,22 @@ const PAGE_BACKOFF = 30 * 60_000;
 const PAGE_MAX_ATTEMPTS = 3;
 /** Sépare le texte du mail de celui lu sur la page de l'offre. */
 const PAGE_TEXT_MARK = '\n\n— Page de l’offre —';
+
+/** Champs d'une offre dont la page est à lire. */
+const CLAIM_SELECT = {
+  id: true,
+  userId: true,
+  externalId: true,
+  text: true,
+  extraction: true,
+  pageAttempts: true,
+} as const;
+type ClaimedPage = Prisma.CapturedPostGetPayload<{
+  select: typeof CLAIM_SELECT;
+}>;
+/** Identifiant LinkedIn de l'offre (« job:4491573374 »). */
+const jobIdOf = (post: { externalId: string }) =>
+  post.externalId.replace(/^job:/, '');
 
 /** Repérages affichés au plus (les plus récents). */
 const LIST_LIMIT = 200;
@@ -317,15 +337,15 @@ export class CapturesService {
   }
 
   /**
-   * Lit la page d'une offre LinkedIn en attente : une page par minute au plus, toutes
-   * offres et tous utilisateurs confondus (même adresse IP). Appelé chaque minute par le
-   * script Gmail (et par le cron de l'API hors Vercel) ; un appel trop tôt ne fait rien.
-   * Un refus de LinkedIn suspend toute lecture (30 min, puis 1 h) ; au troisième refus de
-   * suite, toutes les offres en attente passent à trier avec les infos du mail.
+   * Réserve la prochaine offre LinkedIn dont la page est à lire : une page par minute au
+   * plus, toutes offres et tous utilisateurs confondus (même adresse IP) ; un appel trop
+   * tôt ne réserve rien. Un refus de LinkedIn suspend toute lecture (30 min, puis 1 h) ;
+   * au troisième refus de suite, toutes les offres en attente passent à trier avec les
+   * infos du mail.
    */
-  async readNextPage(): Promise<{ id: number; status: string } | null> {
+  private async claimNextPage(userId?: number): Promise<ClaimedPage | null> {
     const now = new Date();
-    const next = await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
       // Un seul lecteur à la fois, même si le script et le cron tombent ensemble.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(7314001)`;
       const { _max } = await tx.capturedPost.aggregate({
@@ -334,29 +354,60 @@ export class CapturesService {
       const last = _max.pageCheckedAt;
       if (last && now.getTime() - last.getTime() < PAGE_INTERVAL) return null;
       const post = await tx.capturedPost.findFirst({
-        where: { pageStatus: 'pending' },
+        where: { pageStatus: 'pending', userId },
         // Les offres les plus récentes d'abord.
         orderBy: { firstSeenAt: 'desc' },
-        select: {
-          id: true,
-          userId: true,
-          externalId: true,
-          text: true,
-          extraction: true,
-          pageAttempts: true,
-        },
+        select: CLAIM_SELECT,
       });
       if (!post) return null;
       await tx.capturedPost.update({
         where: { id: post.id },
         data: { pageCheckedAt: now, pageAttempts: { increment: 1 } },
       });
-      return post;
+      // Tentatives, celle-ci comprise.
+      return { ...post, pageAttempts: post.pageAttempts + 1 };
     });
-    if (!next) return null;
+  }
 
-    const id = next.externalId.replace(/^job:/, '');
-    const result = await this.jobPages.fetch(id);
+  /** Lit la page de la prochaine offre réservée depuis l'API (cron local). */
+  async readNextPage(): Promise<{ id: number; status: string } | null> {
+    const next = await this.claimNextPage();
+    if (!next) return null;
+    const result = await this.jobPages.fetch(jobIdOf(next));
+    return this.applyPage(next, result);
+  }
+
+  /**
+   * Script Gmail : réserve la prochaine offre à lire (mêmes règles que readNextPage) ;
+   * le script télécharge la page lui-même (adresse IP de Google, LinkedIn refusant
+   * celles de Vercel) et l'envoie à receivePage.
+   */
+  async claimPage(userId: number) {
+    const next = await this.claimNextPage(userId);
+    return next ? { captureId: next.id, jobId: jobIdOf(next) } : null;
+  }
+
+  /** Page téléchargée par le script Gmail (code HTTP de LinkedIn et HTML). */
+  async receivePage(
+    userId: number,
+    captureId: number,
+    httpStatus: number,
+    html: string | undefined,
+  ) {
+    const post = await this.prisma.capturedPost.findFirst({
+      where: { id: captureId, userId, pageStatus: 'pending' },
+      select: CLAIM_SELECT,
+    });
+    if (!post) throw new NotFoundException(`Repérage ${captureId} introuvable`);
+    return this.applyPage(post, linkedInPageResult(httpStatus, html));
+  }
+
+  /** Enregistre le résultat de la lecture de la page d'une offre réservée. */
+  private async applyPage(
+    next: ClaimedPage,
+    result: LinkedInPageResult,
+  ): Promise<{ id: number; status: string }> {
+    const now = new Date();
     if (result.status === 'gone') {
       await this.prisma.capturedPost.update({
         where: { id: next.id },
@@ -365,9 +416,9 @@ export class CapturesService {
       return { id: next.id, status: 'gone' };
     }
     if (result.status === 'blocked') {
-      const attempts = next.pageAttempts + 1;
+      const attempts = next.pageAttempts;
       this.logger.warn(
-        `Page LinkedIn ${id} refusée (${result.reason}), tentative ${attempts}`,
+        `Page LinkedIn ${jobIdOf(next)} refusée (${result.reason}), tentative ${attempts}`,
       );
       await this.prisma.capturedPost.update({
         where: { id: next.id },
@@ -432,7 +483,7 @@ export class CapturesService {
   @Cron(CronExpression.EVERY_MINUTE)
   async readPagesOnSchedule() {
     // Sur Vercel, l'instance est gelée dès la réponse envoyée : une lecture lancée par le
-    // cron y reste suspendue et expire. Le script Gmail s'en charge (POST pages/next).
+    // cron y reste suspendue et expire. Le script Gmail s'en charge (pages/claim).
     if (process.env.VERCEL) return;
     try {
       await this.readNextPage();

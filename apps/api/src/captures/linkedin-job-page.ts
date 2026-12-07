@@ -3,8 +3,9 @@
  * compléter ce que le mail d'alerte donne : intitulé exact, société, lieu, nombre de
  * candidats, contrat, description.
  *
- * Les pages sont lues une à une, une par minute au plus (voir CapturesService.readNextPage) :
- * le trafic reste celui d'une personne qui consulte des offres.
+ * Les pages sont lues une à une, une par minute au plus (voir CapturesService.claimNextPage) :
+ * le trafic reste celui d'une personne qui consulte des offres. En production, c'est le
+ * script Gmail qui les télécharge (LinkedIn refuse les adresses IP de Vercel).
  */
 import { Injectable } from '@nestjs/common';
 import { type Extraction, extractRules } from './extraction.js';
@@ -124,6 +125,22 @@ export function parseLinkedInJobPage(html: string): LinkedInJobPage | null {
   };
 }
 
+/** Résultat d'une réponse de LinkedIn (code HTTP et HTML de la page). */
+export function linkedInPageResult(
+  httpStatus: number,
+  html: string | undefined,
+): LinkedInPageResult {
+  if (httpStatus === 404 || httpStatus === 410) return { status: 'gone' };
+  if (httpStatus < 200 || httpStatus >= 300) {
+    return { status: 'blocked', reason: `HTTP ${httpStatus}` };
+  }
+  const page = html ? parseLinkedInJobPage(html) : null;
+  // Réponse sans offre : page de connexion ou de vérification.
+  return page
+    ? { status: 'ok', page }
+    : { status: 'blocked', reason: 'page sans offre' };
+}
+
 /** Page publique de l'offre `id` (identifiant numérique LinkedIn). */
 export async function fetchLinkedInJobPage(
   id: string,
@@ -142,13 +159,10 @@ export async function fetchLinkedInJobPage(
         signal: AbortSignal.timeout(TIMEOUT),
       },
     );
-    if (res.status === 404 || res.status === 410) return { status: 'gone' };
-    if (!res.ok) return { status: 'blocked', reason: `HTTP ${res.status}` };
-    const page = parseLinkedInJobPage(await res.text());
-    // Réponse sans offre : page de connexion ou de vérification.
-    return page
-      ? { status: 'ok', page }
-      : { status: 'blocked', reason: 'page sans offre' };
+    return linkedInPageResult(
+      res.status,
+      res.ok ? await res.text() : undefined,
+    );
   } catch (e) {
     return { status: 'blocked', reason: (e as Error).message };
   }

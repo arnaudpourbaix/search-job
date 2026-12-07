@@ -14,6 +14,7 @@ import { TokenAccess, UserId } from '../auth/auth.decorators.js';
 import {
   CaptureEmailDto,
   CapturePostsDto,
+  LinkedInPageDto,
   ListCapturesQuery,
   UpdateCaptureDto,
 } from './captures.dto.js';
@@ -41,8 +42,9 @@ export class CapturesController {
   }
 
   /**
-   * Lit la page d'une offre LinkedIn en attente, si la dernière lecture date d'au moins
-   * une minute. Appelé chaque minute par le script Gmail (jeton d'accès).
+   * Lit depuis l'API la page d'une offre LinkedIn en attente, si la dernière lecture date
+   * d'au moins une minute (jeton d'accès). LinkedIn refuse les adresses de Vercel : en
+   * production, le script Gmail télécharge les pages lui-même (pages/claim).
    */
   @TokenAccess()
   @Post('pages/next')
@@ -50,6 +52,35 @@ export class CapturesController {
   async readNextPage() {
     const read = await this.captures.readNextPage();
     return { status: read?.status ?? 'idle' };
+  }
+
+  /**
+   * Réserve la page d'une offre LinkedIn à télécharger par le script Gmail (une par
+   * minute au plus) ; « idle » s'il n'y a rien à lire pour l'instant.
+   */
+  @TokenAccess()
+  @Post('pages/claim')
+  @HttpCode(200)
+  async claimPage(@UserId() userId: number) {
+    return (await this.captures.claimPage(userId)) ?? { status: 'idle' };
+  }
+
+  /** Page téléchargée par le script Gmail pour le repérage `id`. */
+  @TokenAccess()
+  @Post('pages/:id')
+  @HttpCode(200)
+  async receivePage(
+    @UserId() userId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: LinkedInPageDto,
+  ) {
+    const read = await this.captures.receivePage(
+      userId,
+      id,
+      dto.status,
+      dto.html,
+    );
+    return { status: read.status };
   }
 
   @Get()

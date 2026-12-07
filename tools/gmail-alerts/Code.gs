@@ -79,23 +79,60 @@ function lighten(html) {
 }
 
 /**
- * Fait lire par l'API la page d'une offre LinkedIn en attente (intitulé, candidats,
- * description). Lancé chaque minute ; l'API ne lit qu'une page par minute au plus et
- * répond « idle » quand il n'y a rien à faire.
+ * Lit la page d'une offre LinkedIn en attente (intitulé, candidats, description) et
+ * l'envoie à l'API. Lancé chaque minute ; l'API ne réserve qu'une page par minute au plus
+ * et répond « idle » quand il n'y a rien à faire. La page est téléchargée ici, depuis
+ * Google : LinkedIn refuse les adresses de l'hébergeur de l'API.
  */
 function readJobPages() {
   const props = PropertiesService.getScriptProperties();
   const apiUrl = (props.getProperty('API_URL') || '').replace(/\/+$/, '');
   const token = props.getProperty('TOKEN');
   if (!apiUrl || !token) return;
-  const res = UrlFetchApp.fetch(`${apiUrl}/api/captures/pages/next`, {
+  const auth = { Authorization: `Bearer ${token}` };
+
+  const claim = UrlFetchApp.fetch(`${apiUrl}/api/captures/pages/claim`, {
     method: 'post',
-    headers: { Authorization: `Bearer ${token}` },
+    headers: auth,
     muteHttpExceptions: true,
   });
-  if (res.getResponseCode() >= 300) {
-    console.warn(`Lecture refusée (${res.getResponseCode()}) : ${res.getContentText()}`);
+  if (claim.getResponseCode() >= 300) {
+    console.warn(`Réservation refusée (${claim.getResponseCode()}) : ${claim.getContentText()}`);
+    return;
   }
+  const next = JSON.parse(claim.getContentText());
+  if (!next.captureId) return;
+
+  const page = UrlFetchApp.fetch(
+    `https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/${next.jobId}`,
+    {
+      headers: { 'Accept-Language': 'fr-FR,fr;q=0.9' },
+      followRedirects: false,
+      muteHttpExceptions: true,
+    },
+  );
+  const status = page.getResponseCode();
+  const res = UrlFetchApp.fetch(`${apiUrl}/api/captures/pages/${next.captureId}`, {
+    method: 'post',
+    contentType: 'application/json',
+    headers: auth,
+    payload: JSON.stringify({
+      status,
+      html: status === 200 ? lightenPage(page.getContentText()) : undefined,
+    }),
+    muteHttpExceptions: true,
+  });
+  console.log(`Offre ${next.jobId} : LinkedIn ${status}, ${res.getContentText()}`);
+}
+
+/** Page d'offre allégée : sans scripts, styles, icônes ni attributs inutiles à l'API. */
+function lightenPage(html) {
+  return html
+    .replace(/<(script|style|svg|code|head)\b[\s\S]*?<\/\1>/gi, '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/\s(data-[\w-]+|aria-[\w-]+|style|alt|src|srcset)="[^"]*"/gi, '')
+    .replace(/\s+/g, ' ')
+    .slice(0, 90000);
 }
 
 /** À lancer une fois : importe toutes les heures, fait lire les pages chaque minute. */

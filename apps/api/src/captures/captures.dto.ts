@@ -9,7 +9,9 @@ import {
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
+  Min,
   ValidateNested,
 } from 'class-validator';
 
@@ -149,6 +151,21 @@ export class CaptureEmailDto {
   body: string;
 
   /** HTML allégé (LinkedIn : mode de travail des offres). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(90000)
+  html?: string;
+}
+
+/** Page d'une offre LinkedIn téléchargée par le script Gmail. */
+export class LinkedInPageDto {
+  /** Code HTTP de la réponse de LinkedIn. */
+  @IsInt()
+  @Min(100)
+  @Max(599)
+  status: number;
+
+  /** HTML allégé de la page (réponse 200). */
   @IsOptional()
   @IsString()
   @MaxLength(90000)

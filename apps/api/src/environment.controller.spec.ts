@@ -1,4 +1,3 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EnvironmentController } from './environment.controller.js';
 
 describe('EnvironmentController', () => {

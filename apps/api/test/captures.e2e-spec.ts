@@ -586,6 +586,14 @@ TJM : 600-700 €
         description: 'Au sein de la squad…',
       },
     };
+    // Vraie page (jobs-guest), telle que le script Gmail l'envoie.
+    const pageHtml = readFileSync(
+      join(
+        import.meta.dirname,
+        '../src/captures/fixtures/linkedin-job-page.html',
+      ),
+      'utf8',
+    );
     const offer = async () =>
       prisma.capturedPost.findFirstOrThrow({
         where: { externalId: `job:${ID}` },
@@ -664,6 +672,42 @@ TJM : 600-700 €
       });
       expect(await readNext()).toBe('blocked');
       expect((await offer()).pageStatus).toBe('failed');
+    });
+
+    it('lit la page téléchargée par le script Gmail', async () => {
+      await onlyPending();
+      const claimed = (
+        await extension('post', '/captures/pages/claim').expect(200)
+      ).body as { captureId: number; jobId: string };
+      expect(claimed.jobId).toBe(ID);
+      // Réservée : pas d'autre lecture avant une minute.
+      expect(
+        (await extension('post', '/captures/pages/claim').expect(200)).body,
+      ).toEqual({ status: 'idle' });
+
+      await extension('post', `/captures/pages/${claimed.captureId}`)
+        .send({ status: 200, html: pageHtml })
+        .expect(200, { status: 'done' });
+      const o = await offer();
+      expect(o.pageStatus).toBe('done');
+      expect(o.extraction).toMatchObject({ applicants: '68 candidats' });
+      // Plus en attente : un second envoi est refusé.
+      await extension('post', `/captures/pages/${claimed.captureId}`)
+        .send({ status: 200, html: pageHtml })
+        .expect(404);
+    });
+
+    it('refus de LinkedIn transmis par le script Gmail', async () => {
+      await onlyPending();
+      const { captureId } = (
+        await extension('post', '/captures/pages/claim').expect(200)
+      ).body as { captureId: number };
+      await extension('post', `/captures/pages/${captureId}`)
+        .send({ status: 429 })
+        .expect(200, { status: 'blocked' });
+      const o = await offer();
+      expect(o.pageStatus).toBe('pending');
+      expect(o.pageCheckedAt!.getTime()).toBeGreaterThan(Date.now() + 60_000);
     });
   });
 

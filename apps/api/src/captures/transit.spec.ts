@@ -1,4 +1,3 @@
-import { describe, expect, it } from 'vitest';
 import { destinationOf, formatMinutes, nextWorkdayMorning } from './transit.js';
 
 describe('temps de trajet', () => {
