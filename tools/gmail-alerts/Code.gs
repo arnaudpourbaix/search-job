@@ -80,9 +80,10 @@ function lighten(html) {
 
 /**
  * Lit la page d'une offre LinkedIn en attente (intitulé, candidats, description) et
- * l'envoie à l'API. Lancé chaque minute ; l'API ne réserve qu'une page par minute au plus
- * et répond « idle » quand il n'y a rien à faire. La page est téléchargée ici, depuis
- * Google : LinkedIn refuse les adresses de l'hébergeur de l'API.
+ * l'envoie à l'API ; l'API ne réserve qu'une page par minute au plus et répond « idle »
+ * quand il n'y a rien à faire. Pas de déclencheur : LinkedIn refuse souvent les adresses
+ * de Google (comme celles de Vercel), et chaque refus suspend toute lecture. Les pages
+ * sont lues depuis un poste personnel (npm run pages:prod, voir docs/reperages.md).
  */
 function readJobPages() {
   const props = PropertiesService.getScriptProperties();
@@ -135,15 +136,14 @@ function lightenPage(html) {
     .slice(0, 90000);
 }
 
-/** À lancer une fois : importe toutes les heures, fait lire les pages chaque minute. */
+/** À lancer une fois : importe toutes les heures (et retire l'ancienne lecture des pages). */
 function install() {
   const handlers = ['importAlerts', 'readJobPages'];
   ScriptApp.getProjectTriggers()
     .filter((t) => handlers.includes(t.getHandlerFunction()))
     .forEach((t) => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('importAlerts').timeBased().everyHours(1).create();
-  ScriptApp.newTrigger('readJobPages').timeBased().everyMinutes(1).create();
-  console.log('Import programmé toutes les heures, lecture des pages chaque minute.');
+  console.log('Import programmé toutes les heures.');
 }
 
 /** Pour tout réimporter (7 derniers jours) au prochain passage. */

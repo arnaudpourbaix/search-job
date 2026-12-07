@@ -56,12 +56,21 @@ contrat, technos, télétravail cité dans la description, et le **nombre de can
 candidats », « Plus de 100 candidats »), affiché dans la synthèse ; la description s'ajoute au
 texte du post. Une offre reçue à nouveau par mail est relue, pour mettre à jour ce nombre.
 
-- En production, c'est le **script Gmail** qui télécharge la page, chaque minute (fonction
-  `readJobPages`, installée par `install`) : LinkedIn refuse les adresses de Vercel (code
-  429), pas celles de Google. Le script demande à l'API l'offre à lire (`pages/claim`), qui
-  garde le rythme d'une par minute, puis lui envoie la page allégée pour analyse.
-- En local, le cron de l'API lit les pages lui-même (pas sur Vercel, qui gèle l'instance après
-  chaque réponse). Un appel trop tôt ne fait rien.
+- Les pages sont lues **depuis ton poste**, pendant qu'il tourne :
+
+  ```
+  cd apps/api
+  npm run pages:prod
+  ```
+
+  La commande lit une page par minute et écrit dans la base de production ; elle ne lance ni
+  serveur web ni les autres tâches programmées. LinkedIn refuse par intermittence les adresses
+  des serveurs (Vercel, Google Apps Script : code 429), pas une connexion personnelle. Les
+  offres restent en attente tant qu'elle ne tourne pas, sans rien perdre. (`npm run pages` fait
+  de même sur la base de dev ; l'API lancée en local lit aussi les pages, pas sur Vercel.)
+- L'API garde le rythme d'une page par minute quel que soit le lecteur ; un appel trop tôt ne
+  fait rien. Elle sait aussi recevoir une page téléchargée ailleurs (`pages/claim` puis
+  `pages/:id`, fonction `readJobPages` du script Gmail, sans déclencheur).
 - Si LinkedIn refuse (code 429, page de connexion…), toute lecture est suspendue 30 min, puis
   1 h ; au troisième refus de suite, toutes les offres en attente passent à trier avec les infos
   du mail (« Page de l'offre non lue »). Une offre disparue y passe tout de suite.

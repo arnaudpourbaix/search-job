@@ -39,6 +39,8 @@ const PAGE_INTERVAL = 60_000;
 const PAGE_BACKOFF = 30 * 60_000;
 const PAGE_MAX_ATTEMPTS = 3;
 /** Sépare le texte du mail de celui lu sur la page de l'offre. */
+/** Nom du cron de lecture des pages (seul gardé par read-pages.ts). */
+export const PAGES_CRON = 'linkedin-pages';
 const PAGE_TEXT_MARK = '\n\n— Page de l’offre —';
 
 /** Champs d'une offre dont la page est à lire. */
@@ -479,14 +481,18 @@ export class CapturesService {
     return { id: next.id, status: 'done' };
   }
 
-  /** Lecture des pages en attente, si l'API tourne (en local, ou instance Vercel active). */
-  @Cron(CronExpression.EVERY_MINUTE)
+  /**
+   * Lecture des pages en attente, hors Vercel : par `npm run pages:prod` sur un poste
+   * personnel (voir read-pages.ts), ou par l'API lancée en local.
+   */
+  @Cron(CronExpression.EVERY_MINUTE, { name: PAGES_CRON })
   async readPagesOnSchedule() {
     // Sur Vercel, l'instance est gelée dès la réponse envoyée : une lecture lancée par le
-    // cron y reste suspendue et expire. Le script Gmail s'en charge (pages/claim).
+    // cron y reste suspendue et expire. Et LinkedIn y refuse souvent les lectures.
     if (process.env.VERCEL) return;
     try {
-      await this.readNextPage();
+      const read = await this.readNextPage();
+      if (read) this.logger.log(`Page de l'offre ${read.id} : ${read.status}`);
     } catch (e) {
       this.logger.error('Lecture de page LinkedIn impossible', e as Error);
     }
