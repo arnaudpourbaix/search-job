@@ -1,5 +1,7 @@
 import { Global, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import { ApiTokensController } from './api-tokens.controller.js';
+import { ApiTokensService } from './api-tokens.service.js';
 import { AuthConfig } from './auth.config.js';
 import { AuthController } from './auth.controller.js';
 import { AuthGuard } from './auth.guard.js';
@@ -9,10 +11,11 @@ import { UsersService } from './users.service.js';
 
 @Global()
 @Module({
-  controllers: [AuthController],
+  controllers: [AuthController, ApiTokensController],
   providers: [
     AuthConfig,
     SessionsService,
+    ApiTokensService,
     UsersService,
     // Limite large pour l'usage normal ; la connexion a sa propre limite, plus stricte.
     { provide: APP_GUARD, useClass: RateLimitGuard },

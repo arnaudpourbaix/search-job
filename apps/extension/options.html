@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Job Search – Options de l'extension</title>
+    <style>
+      body {
+        font: 14px/1.5 system-ui, sans-serif;
+        max-width: 640px;
+        margin: 32px auto;
+        padding: 0 16px;
+        color: #212529;
+      }
+      h1 { font-size: 20px; }
+      h2 { font-size: 16px; margin-top: 28px; }
+      label { display: block; margin-top: 14px; font-weight: 600; }
+      .hint { color: #868e96; font-weight: 400; font-size: 13px; }
+      input[type='text'], input[type='password'], input[type='url'], textarea {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 6px 8px;
+        font: inherit;
+        border: 1px solid #ced4da;
+        border-radius: 6px;
+      }
+      textarea { min-height: 120px; }
+      .check { display: flex; gap: 8px; align-items: baseline; font-weight: 400; }
+      .actions { margin-top: 24px; display: flex; gap: 8px; align-items: center; }
+      button {
+        padding: 6px 14px;
+        font: inherit;
+        border: 1px solid #228be6;
+        border-radius: 6px;
+        background: #228be6;
+        color: #fff;
+        cursor: pointer;
+      }
+      button.secondary { background: #fff; color: #1864ab; }
+      #status.ok { color: #2b8a3e; }
+      #status.error { color: #c92a2a; }
+    </style>
+  </head>
+  <body>
+    <h1>Job Search – Repérages LinkedIn</h1>
+    <p class="hint">
+      L'extension lit les posts au moment où ils s'affichent dans ton fil LinkedIn ou tes
+      recherches de posts. Elle n'envoie aucune requête à LinkedIn.
+    </p>
+
+    <h2>Connexion</h2>
+    <label for="apiUrl">
+      Adresse du site
+      <span class="hint">— https://jobs.arnaudpourbaix.fr, ou http://localhost:5173 en local</span>
+    </label>
+    <input id="apiUrl" type="url" required />
+
+    <label for="token">
+      Jeton d'accès
+      <span class="hint">— Job Search → Paramètres → Extension navigateur</span>
+    </label>
+    <input id="token" type="password" autocomplete="off" placeholder="sjx_…" />
+
+    <h2>Repérage</h2>
+    <label for="signals">
+      Signaux de mission <span class="hint">— un par ligne</span>
+    </label>
+    <textarea id="signals"></textarea>
+
+    <label for="techs">Technos et postes <span class="hint">— un par ligne</span></label>
+    <textarea id="techs"></textarea>
+
+    <label class="check">
+      <input id="requireBoth" type="checkbox" />
+      Exiger un signal de mission <strong>et</strong> une techno (sinon, un seul mot suffit)
+    </label>
+    <label class="check">
+      <input id="autoSend" type="checkbox" />
+      Envoyer d'office les posts repérés (sinon, ils sont seulement surlignés)
+    </label>
+
+    <div class="actions">
+      <button id="save" type="button">Enregistrer</button>
+      <button id="test" type="button" class="secondary">Tester la connexion</button>
+      <span id="status" role="status"></span>
+    </div>
+
+    <script src="dist/shared.js"></script>
+    <script src="dist/options.js"></script>
+  </body>
+</html>

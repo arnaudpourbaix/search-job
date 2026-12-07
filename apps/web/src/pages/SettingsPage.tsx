@@ -36,6 +36,7 @@ import {
   type EditableList,
   type ListItem,
 } from '../settings.ts'
+import { ExtensionTokensCard } from '../components/ExtensionTokensCard.tsx'
 import { FollowUpSettingsCard } from '../components/FollowUpSettingsCard.tsx'
 import { HomeAddressCard } from '../components/HomeAddressCard.tsx'
 import { StagesCard } from '../components/StagesCard.tsx'
@@ -314,7 +315,7 @@ export function SettingsPage() {
       <div>
         <Title order={2}>Paramètres</Title>
         <Text c="dimmed">
-          Étapes du pipeline, relances, itinéraires et listes proposées dans les formulaires. Un
+          Étapes du pipeline, relances, itinéraires, extension navigateur et listes proposées dans les formulaires. Un
           renommage est répercuté sur les pistes et le journal.
         </Text>
       </div>
@@ -324,6 +325,7 @@ export function SettingsPage() {
       <SimpleGrid cols={{ base: 1, md: 2 }}>
         <FollowUpSettingsCard />
         <HomeAddressCard />
+        <ExtensionTokensCard />
       </SimpleGrid>
 
       {isPending ? (

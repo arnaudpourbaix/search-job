@@ -6,6 +6,7 @@ import { DashboardPage } from './pages/DashboardPage.tsx'
 import { OpportunitiesPage } from './pages/OpportunitiesPage.tsx'
 import { OpportunityDetailPage } from './pages/OpportunityDetailPage.tsx'
 import { CampaignsPage } from './pages/CampaignsPage.tsx'
+import { CapturesPage } from './pages/CapturesPage.tsx'
 import { LoginPage } from './pages/LoginPage.tsx'
 import { ContactsPage } from './pages/ContactsPage.tsx'
 import { CompaniesPage } from './pages/CompaniesPage.tsx'
@@ -53,6 +54,7 @@ export default function App() {
         <Route index element={<DashboardPage />} />
         <Route path="pistes" element={<OpportunitiesPage />} />
         <Route path="pistes/:id" element={<OpportunityDetailPage />} />
+        <Route path="reperages" element={<CapturesPage />} />
         <Route path="pipeline" element={<PipelinePage />} />
         <Route path="contacts" element={<ContactsPage />} />
         <Route path="entreprises" element={<CompaniesPage />} />

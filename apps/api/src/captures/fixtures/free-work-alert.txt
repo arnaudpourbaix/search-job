@@ -1,0 +1,22 @@
+  Décrochez votre prochain job sur Free-work ! [![Free-Work](cid:@images/email/logo-free-work.png)](https://www.free-work.com?mtm_campaign=user_alert_missions) Bonjour Prénom 👋,
+
+Découvrez les offres publiées au cours des dernières 24h qui correspondent à vos critères :
+
+ ![bell-on](cid:@images/email/bell-on.png) 1 nouvelle offre correspondant à votre alerte **Angular**- [ **Développeur(se) full-stack TypeScript / Angular / NestJS – IA agentique -  Freelance** 
+     6 mois - 610 € - Paris, France ](https://www.free-work.com/fr/tech-it/job-mission/developpeur-front-end-javascript-node-react-angular-vue/developpeur-se-full-stack-typescript-angular-nestjs-ia-agentique?mtm_campaign=user_alert_missions)
+
+![bell-on](cid:@images/email/circle-info.png) Pour désactiver votre alerte Angular cliquez [**ici**](https://api.free-work.com/availability/disable).  ![bell-on](cid:@images/email/bell-on.png) 1 nouvelle offre correspondant à votre alerte **NestJS**- [ **Développeur(se) full-stack TypeScript / Angular / NestJS – IA agentique -  Freelance** 
+     6 mois - 610 € - Paris, France ](https://www.free-work.com/fr/tech-it/job-mission/developpeur-front-end-javascript-node-react-angular-vue/developpeur-se-full-stack-typescript-angular-nestjs-ia-agentique?mtm_campaign=user_alert_missions)
+
+![bell-on](cid:@images/email/circle-info.png) Pour désactiver votre alerte NestJS cliquez [**ici**](https://api.free-work.com/availability/disable).   🗣️ Vous pensez à quelqu’un pour ce job ?
+
+Partagez cette opportunité à votre réseau : vous l’aiderez à **trouver sa prochaine opportunité** tout en **faisant vivre l’esprit d’entraide Free-Work**.
+
+
+
+  Vous pouvez à tout moment éditer, mettre en pause, réactiver ou supprimer une alerte [**ici**](https://www.free-work.com/alerts?mtm_campaign=user_alert_missions). Pour désactiver toutes vos alertes cliquez [**ici**](https://api.free-work.com/availability/disable).
+
+  A bientôt,
+L'équipe Free-Work 🚀
+✉️ contact@free-work.com
+[![LinkedIn](cid:@images/email/logo-linkedin.png)](https://www.linkedin.com/company/free-work-com/)[![Twitter](cid:@images/email/logo-x.png)](https://twitter.com/freework_tech)[![Facebook](cid:@images/email/logo-facebook.png)](https://www.facebook.com/Freework.tech)[ Paramétrer les notifications ](https://www.free-work.com/account/notifications?mtm_campaign=user_alert_missions)

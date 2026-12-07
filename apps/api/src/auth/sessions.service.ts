@@ -8,6 +8,17 @@ import type { AuthUser } from './auth.decorators.js';
 import { clearCookie, setCookie } from './cookies.js';
 
 const DAY = 86_400_000;
+
+/** Champs de l'utilisateur connecté (AuthUser), lus avec la session ou le jeton. */
+export const authUserSelect = {
+  id: true,
+  email: true,
+  name: true,
+  picture: true,
+  staleDays: true,
+  silenceDays: true,
+  homeAddress: true,
+} as const;
 /** Durée d'une session ; prolongée à l'usage quand il en reste moins de la moitié. */
 export const SESSION_DAYS = 30;
 
@@ -46,17 +57,7 @@ export class SessionsService {
     const session = await this.prisma.session.findUnique({
       where: { id },
       include: {
-        user: {
-          select: {
-            id: true,
-            email: true,
-            name: true,
-            picture: true,
-            staleDays: true,
-            silenceDays: true,
-            homeAddress: true,
-          },
-        },
+        user: { select: authUserSelect },
       },
     });
     if (!session) return null;

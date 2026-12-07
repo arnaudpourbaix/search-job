@@ -51,13 +51,34 @@ type Values = {
 const text = (v: string) => (v.trim() === '' ? null : v.trim())
 const num = (v: number | string) => (v === '' || v === null ? null : Number(v))
 
+/** Champs préremplis d'une nouvelle piste (ex. depuis un post repéré). */
+export type OpportunityPrefill = Partial<
+  Pick<
+    Values,
+    | 'title'
+    | 'platform'
+    | 'contractType'
+    | 'location'
+    | 'remoteDays'
+    | 'duration'
+    | 'tjmMin'
+    | 'tjmMax'
+    | 'salaryMin'
+    | 'salaryMax'
+    | 'tags'
+    | 'url'
+    | 'notes'
+  >
+>
+
 function initialValues(
   o?: OpportunityDetail,
   defaultCampaignId?: number,
   defaultStageId?: number,
+  prefill?: OpportunityPrefill,
 ): Values {
   const campaignId = o?.campaign.id ?? defaultCampaignId
-  return {
+  const values: Values = {
     reference: o?.reference ?? '',
     title: o?.title ?? '',
     stageId: String(o?.stage.id ?? defaultStageId ?? '') || null,
@@ -80,6 +101,7 @@ function initialValues(
     followUpAt: o?.followUpAt ?? null,
     responseDueAt: o?.responseDueAt ?? null,
   }
+  return o ? values : { ...values, ...prefill }
 }
 
 /** Les dates de suivi ne sont envoyées que si elles changent (leur jour de saisie compte). */
@@ -119,6 +141,8 @@ type Props = {
   opportunity?: OpportunityDetail
   /** Campagne proposée pour une nouvelle piste. */
   defaultCampaignId?: number
+  /** Champs préremplis d'une nouvelle piste. */
+  prefill?: OpportunityPrefill
   submitting?: boolean
   onSubmit: (input: OpportunityInput) => void
   onCancel: () => void
@@ -127,6 +151,7 @@ type Props = {
 export function OpportunityForm({
   opportunity,
   defaultCampaignId,
+  prefill,
   submitting,
   onSubmit,
   onCancel,
@@ -144,7 +169,7 @@ export function OpportunityForm({
       : null
 
   const form = useForm<Values>({
-    initialValues: initialValues(opportunity, defaultCampaignId, stages[0]?.id),
+    initialValues: initialValues(opportunity, defaultCampaignId, stages[0]?.id, prefill),
     validate: {
       campaignId: (v) => (v ? null : 'Choisir une campagne'),
       companyId: (v, all) =>

@@ -10,7 +10,12 @@ import {
 import type { Request, Response } from 'express';
 import * as oidc from 'openid-client';
 import { AuthConfig } from './auth.config.js';
-import { type AuthUser, CurrentUser, Public } from './auth.decorators.js';
+import {
+  type AuthUser,
+  CurrentUser,
+  Public,
+  TokenAccess,
+} from './auth.decorators.js';
 import { RateLimit } from './rate-limit.js';
 import { clearCookie, readCookie, setCookie } from './cookies.js';
 import { SessionsService } from './sessions.service.js';
@@ -155,7 +160,11 @@ export class AuthController {
     res.redirect(new URL('/', this.config.appUrl).toString());
   }
 
-  /** Utilisateur connecté (401 sinon : le front affiche alors la page de connexion). */
+  /**
+   * Utilisateur connecté (401 sinon : le front affiche alors la page de connexion).
+   * Accepte aussi un jeton : l'extension s'en sert pour vérifier son réglage.
+   */
+  @TokenAccess()
   @Get('me')
   me(@CurrentUser() user: AuthUser) {
     return user;

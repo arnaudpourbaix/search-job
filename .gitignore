@@ -6,3 +6,4 @@ dist/
 apps/api/src/generated/
 recherches.xlsx
 *.tsbuildinfo
+apps/extension/extension.zip

@@ -6,16 +6,20 @@ import { useCampaignSelection } from '../campaigns.ts'
 import { opportunityName } from '../format.ts'
 import { useCreateOpportunity, useUpdateOpportunity } from '../queries.ts'
 import type { OpportunityDetail } from '../types.ts'
-import { OpportunityForm } from './OpportunityForm.tsx'
+import { OpportunityForm, type OpportunityPrefill } from './OpportunityForm.tsx'
 
 type Props = {
   opened: boolean
   onClose: () => void
   /** Piste à modifier ; absente = création. */
   opportunity?: OpportunityDetail
+  /** Création : champs préremplis (ex. depuis un post repéré). */
+  prefill?: OpportunityPrefill
+  /** Création : appelé avec la piste créée, avant d'ouvrir sa fiche. */
+  onCreated?: (created: OpportunityDetail) => void
 }
 
-export function OpportunityModal({ opened, onClose, opportunity }: Props) {
+export function OpportunityModal({ opened, onClose, opportunity, prefill, onCreated }: Props) {
   const mobile = useMediaQuery('(max-width: 48em)')
   const navigate = useNavigate()
   const create = useCreateOpportunity()
@@ -39,6 +43,7 @@ export function OpportunityModal({ opened, onClose, opportunity }: Props) {
         key={opened ? 'open' : 'closed'}
         opportunity={opportunity}
         defaultCampaignId={defaultCampaign?.id}
+        prefill={prefill}
         submitting={create.isPending || update.isPending}
         onCancel={onClose}
         onSubmit={(input) => {
@@ -53,6 +58,7 @@ export function OpportunityModal({ opened, onClose, opportunity }: Props) {
             create.mutate(input, {
               onSuccess: (created) => {
                 notifications.show({ color: 'green', message: 'Piste créée' })
+                onCreated?.(created)
                 onClose()
                 void navigate(`/pistes/${created.id}`)
               },

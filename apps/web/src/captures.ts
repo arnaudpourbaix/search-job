@@ -1,0 +1,141 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api } from './api.ts'
+
+/** Infos extraites d'un post (par des règles, complétées par Claude au besoin). */
+export type Extraction = {
+  title: string | null
+  contractType: string | null
+  location: string | null
+  tjmMin: number | null
+  tjmMax: number | null
+  /** Salaire annuel brut (CDI, CDD). */
+  salaryMin?: number | null
+  salaryMax?: number | null
+  remoteDays: number | null
+  remote: string | null
+  duration: string | null
+  start: string | null
+  techs: string[]
+  /** Société qui publie l'offre : intermédiaire de la piste. */
+  intermediary: string | null
+  client: string | null
+  contactName: string | null
+  contactTitle: string | null
+  contactEmail: string | null
+  contactPhone: string | null
+  contactLinkedin: string | null
+}
+
+/** Post repéré par l'extension navigateur (mission publiée dans le fil LinkedIn…). */
+export type Capture = {
+  id: number
+  source: string
+  externalId: string
+  url: string
+  author: string | null
+  authorTitle: string | null
+  authorUrl: string | null
+  text: string
+  keywords: string[]
+  /** Ajouté avec le bouton de l'extension, pas seulement repéré au défilement. */
+  starred: boolean
+  firstSeenAt: string
+  lastSeenAt: string
+  dismissedAt: string | null
+  extraction: Extraction | null
+  /** « rules » ou « ai » (complétée par Claude). */
+  extractedBy: string | null
+  /** Pourquoi la piste n'a pas pu être créée automatiquement. */
+  promoteError: string | null
+  opportunity: { id: number; title: string | null } | null
+}
+
+export type CaptureStatus = 'inbox' | 'starred' | 'dismissed' | 'linked'
+
+export type CaptureUpdate = {
+  dismissed?: boolean
+  starred?: boolean
+  opportunityId?: number | null
+}
+
+const CAPTURES_KEY = ['captures']
+
+export const useCaptures = (status: CaptureStatus) =>
+  useQuery({
+    queryKey: [...CAPTURES_KEY, status],
+    queryFn: () => api.get<Capture[]>(`/captures?status=${status}`),
+  })
+
+/** Repérages à traiter (pastille du menu). */
+export const useCaptureCounts = () =>
+  useQuery({
+    queryKey: [...CAPTURES_KEY, 'counts'],
+    queryFn: () =>
+      api.get<{ inbox: number; starred: number; ai: boolean }>('/captures/counts'),
+    // Les posts arrivent de l'extension, pas de cet onglet : on regarde régulièrement.
+    refetchInterval: 60_000,
+  })
+
+export function useCaptureMutations() {
+  const qc = useQueryClient()
+  const refresh = () => qc.invalidateQueries({ queryKey: CAPTURES_KEY })
+  return {
+    update: useMutation({
+      mutationFn: ({ id, ...input }: CaptureUpdate & { id: number }) =>
+        api.patch<void>(`/captures/${id}`, input),
+      onSuccess: refresh,
+    }),
+    remove: useMutation({
+      mutationFn: (id: number) => api.delete(`/captures/${id}`),
+      onSuccess: refresh,
+    }),
+    /** Refait l'extraction, complétée par Claude. */
+    extract: useMutation({
+      mutationFn: (id: number) => api.post<Capture>(`/captures/${id}/extract`, {}),
+      onSuccess: refresh,
+    }),
+    /** Crée la piste du repérage (intermédiaire, contact et infos extraites). */
+    promote: useMutation({
+      mutationFn: (id: number) =>
+        api.post<{ opportunityId: number }>(`/captures/${id}/promote`, {}),
+      onSettled: refresh,
+      // Erreur gérée par la page : elle ouvre le formulaire prérempli.
+      onError: () => undefined,
+    }),
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Jetons d'accès de l'extension                                       */
+/* ------------------------------------------------------------------ */
+
+export type ApiToken = {
+  id: string
+  /** Début du jeton, pour le reconnaître. */
+  prefix: string
+  label: string
+  createdAt: string
+  lastUsedAt: string | null
+}
+
+const TOKENS_KEY = ['settings', 'api-tokens']
+
+export const useApiTokens = () =>
+  useQuery({ queryKey: TOKENS_KEY, queryFn: () => api.get<ApiToken[]>('/settings/api-tokens') })
+
+export function useApiTokenMutations() {
+  const qc = useQueryClient()
+  const refresh = () => qc.invalidateQueries({ queryKey: TOKENS_KEY })
+  return {
+    /** Renvoie le jeton en clair : il n'est lisible qu'à ce moment. */
+    create: useMutation({
+      mutationFn: (label: string) =>
+        api.post<ApiToken & { token: string }>('/settings/api-tokens', { label }),
+      onSuccess: refresh,
+    }),
+    revoke: useMutation({
+      mutationFn: (id: string) => api.delete(`/settings/api-tokens/${id}`),
+      onSuccess: refresh,
+    }),
+  }
+}

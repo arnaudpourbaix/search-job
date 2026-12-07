@@ -51,8 +51,9 @@ Les données saisies avant l'arrivée des comptes sont reprises par la **premiè
 
 Sécurité : session en base (seule l'empreinte du jeton est stockée) dans un cookie `HttpOnly`,
 `SameSite=Lax` (`Secure` en HTTPS) ; toutes les routes de l'API exigent une session sauf
-`/api/health` et la connexion ; contrôle de l'origine des requêtes qui modifient des données ;
-en-têtes `helmet` ; limitation du nombre de requêtes.
+`/api/health` et la connexion (quelques routes acceptent aussi un jeton d'accès de
+l'extension, voir [Repérages](docs/reperages.md#jetons-daccès)) ; contrôle de l'origine des
+requêtes qui modifient des données ; en-têtes `helmet` ; limitation du nombre de requêtes.
 
 Outils : `npm run db:studio -w api` ouvre Prisma Studio pour explorer la base.
 
@@ -77,9 +78,11 @@ Pour repartir des données de production : `neon branches reset dev --parent`
 ## Structure
 
 ```
-apps/api   NestJS + Prisma (Postgres/Neon) – schéma dans apps/api/prisma/schema.prisma
-apps/web   React + Vite + Mantine
-docs       Documentation fonctionnelle
+apps/api         NestJS + Prisma (Postgres/Neon) – schéma dans apps/api/prisma/schema.prisma
+apps/web         React + Vite + Mantine
+apps/extension   Extension Chrome : repérage des missions dans le fil LinkedIn
+tools            Scripts annexes (import des alertes mail Gmail)
+docs             Documentation fonctionnelle
 ```
 
 ## Documentation
@@ -93,3 +96,7 @@ docs       Documentation fonctionnelle
 - [Contacts](docs/contacts.md) : carnet, contact sans nom, doublons.
 - [Entreprises](docs/entreprises.md) : clients et intermédiaires, adresse qui préremplit le lieu
   d'une piste.
+- [Repérages](docs/reperages.md) : posts LinkedIn repérés par l'extension Chrome
+  (installation dans [apps/extension](apps/extension/README.md)), alertes mail Free-Work
+  ([tools/gmail-alerts](tools/gmail-alerts/README.md)), synthèse et création de piste, jetons
+  d'accès.

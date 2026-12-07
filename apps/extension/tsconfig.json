@@ -1,0 +1,20 @@
+{
+  // Pas de bundler : chaque fichier est compilé en script classique (dist/*.js).
+  // Les scripts de contenu MV3 ne peuvent pas être des modules ES ; le code partagé
+  // (shared.ts) est donc chargé avant les autres et expose des globales.
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "preserve",
+    "moduleDetection": "legacy",
+    "types": ["chrome"],
+    "outDir": "dist",
+    "rootDir": "src",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "skipLibCheck": true,
+    "removeComments": true
+  },
+  "include": ["src"]
+}

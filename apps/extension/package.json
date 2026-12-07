@@ -1,0 +1,15 @@
+{
+  "name": "extension",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Extension Chrome : repère les missions dans le fil LinkedIn et les envoie à Job Search",
+  "scripts": {
+    "build": "tsc -p .",
+    "watch": "tsc -p . --watch",
+    "zip": "npm run build && node scripts/zip.mjs"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.1.0",
+    "typescript": "^6.0.2"
+  }
+}

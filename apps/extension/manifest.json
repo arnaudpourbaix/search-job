@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "Job Search – Repérages LinkedIn",
+  "short_name": "Job Search",
+  "version": "0.2.0",
+  "description": "Repère les missions dans ton fil LinkedIn pendant que tu le parcours et les envoie dans Job Search.",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://www.linkedin.com/*",
+    "https://jobs.arnaudpourbaix.fr/*",
+    "http://localhost:5173/*"
+  ],
+  "optional_host_permissions": ["https://*/*", "http://localhost/*"],
+  "background": {
+    "service_worker": "dist/background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.linkedin.com/*"],
+      "js": ["dist/shared.js", "dist/content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "action": {
+    "default_title": "Job Search : ouvrir les repérages"
+  }
+}

@@ -26,6 +26,15 @@ export const IS_PUBLIC = 'isPublic';
 /** Route accessible sans connexion (toutes les autres l'exigent). */
 export const Public = () => SetMetadata(IS_PUBLIC, true);
 
+export const TOKEN_ACCESS = 'tokenAccess';
+
+/**
+ * Route accessible aussi avec un jeton d'accès (en-tête « Authorization: Bearer … »),
+ * en plus de la session. Les autres routes refusent les jetons : un jeton volé ne sert
+ * qu'à envoyer des posts repérés.
+ */
+export const TokenAccess = () => SetMetadata(TOKEN_ACCESS, true);
+
 const userOf = (ctx: ExecutionContext) => {
   const user = ctx.switchToHttp().getRequest<AuthedRequest>().user;
   // Impossible derrière AuthGuard ; protège d'une route @Public() qui l'utiliserait.

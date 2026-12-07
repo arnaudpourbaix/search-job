@@ -38,6 +38,8 @@ model User {
   homeAddress String?
 
   sessions      Session[]
+  apiTokens     ApiToken[]
+  capturedPosts CapturedPost[]
   campaigns     Campaign[]
   opportunities Opportunity[]
   companies     Company[]
@@ -58,6 +60,23 @@ model Session {
 
   @@index([userId])
   @@index([expiresAt])
+}
+
+/// Jeton d'accès de l'extension navigateur. Comme pour les sessions, l'identifiant est
+/// l'empreinte SHA-256 du jeton : il n'est montré qu'une fois, à sa création. Il ne
+/// donne accès qu'aux routes marquées @TokenAccess() (envoi des posts repérés).
+model ApiToken {
+  id         String    @id
+  /// Début du jeton (« sjx_ab12… »), pour le reconnaître dans la liste.
+  prefix     String
+  label      String
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 /// Étape du pipeline, configurable dans les paramètres.
@@ -210,6 +229,8 @@ model Opportunity {
   interviews    Interview[]
   notifications Notification[]
   stageChanges  StageChange[]
+  /// Posts repérés (extension) à l'origine de la piste.
+  capturedPosts CapturedPost[]
 
   @@index([stageId])
   @@index([companyId])
@@ -369,4 +390,44 @@ model InterviewContact {
 
   @@id([interviewId, contactId])
   @@index([contactId])
+}
+
+/// Post repéré par l'extension navigateur (mission publiée dans le fil LinkedIn…).
+/// Reste dans « Repérages » jusqu'à être écarté ou rattaché à une piste.
+model CapturedPost {
+  id         Int      @id @default(autoincrement())
+  /// Plateforme d'origine (valeur de RefList « PLATFORM », ex. « LinkedIn »).
+  source     String
+  /// Identifiant du post sur la plateforme (URN LinkedIn) : un post n'est enregistré qu'une fois.
+  externalId String
+  url        String
+  author      String?
+  /// Titre affiché sous le nom de l'auteur (« Recruteuse IT chez … »).
+  authorTitle String?
+  authorUrl   String?
+  text        String
+  /// Mots-clés qui ont fait repérer le post.
+  keywords    String[]
+  /// Ajouté avec le bouton de l'extension, pas seulement repéré au défilement.
+  starred     Boolean   @default(false)
+  /// Infos extraites du texte : lieu, TJM, télétravail… (type Extraction, captures/extraction.ts).
+  extraction  Json?
+  /// « rules » (règles seules) ou « ai » (complétée par Claude).
+  extractedBy String?
+  /// Pourquoi la piste n'a pas pu être créée automatiquement (intermédiaire introuvable…).
+  promoteError String?
+  firstSeenAt DateTime  @default(now())
+  lastSeenAt  DateTime  @default(now())
+  dismissedAt DateTime?
+
+  /// Piste créée à partir du post.
+  opportunityId Int?
+  opportunity   Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, source, externalId])
+  @@index([userId, lastSeenAt])
+  @@index([opportunityId])
 }

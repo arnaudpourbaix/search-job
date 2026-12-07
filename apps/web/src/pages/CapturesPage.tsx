@@ -1,0 +1,404 @@
+import {
+  Alert,
+  Anchor,
+  Badge,
+  Button,
+  Card,
+  Center,
+  Group,
+  Loader,
+  SegmentedControl,
+  Spoiler,
+  Stack,
+  Text,
+  Title,
+  Tooltip,
+} from '@mantine/core'
+import { notifications } from '@mantine/notifications'
+import {
+  IconArchive,
+  IconArrowBackUp,
+  IconBuilding,
+  IconCalendar,
+  IconClock,
+  IconCurrencyEuro,
+  IconExternalLink,
+  IconHome,
+  IconMapPin,
+  IconPlus,
+  IconSparkles,
+  IconStarFilled,
+  IconTrash,
+  IconUser,
+} from '@tabler/icons-react'
+import { useState, type ReactNode } from 'react'
+import { Link, useNavigate } from 'react-router'
+import { OpportunityModal } from '../components/OpportunityModal.tsx'
+import type { OpportunityPrefill } from '../components/OpportunityForm.tsx'
+import {
+  useCaptureCounts,
+  useCaptureMutations,
+  useCaptures,
+  type Capture,
+  type CaptureStatus,
+  type Extraction,
+} from '../captures.ts'
+import { formatDay, localDay } from '../format.ts'
+
+const STATUS_LABELS: Record<CaptureStatus, string> = {
+  inbox: 'À trier',
+  starred: 'Ajoutés',
+  linked: 'En piste',
+  dismissed: 'Écartés',
+}
+
+const EMPTY: Record<CaptureStatus, string> = {
+  inbox:
+    "Rien à trier. Les posts repérés par l'extension dans ton fil LinkedIn arrivent ici.",
+  starred: "Aucun post ajouté avec le bouton de l'extension.",
+  linked: 'Aucun repérage transformé en piste.',
+  dismissed: 'Aucun repérage écarté.',
+}
+
+/** Formulaire de piste prérempli, quand la création automatique n'aboutit pas. */
+function prefillOf(c: Capture): OpportunityPrefill {
+  const e = c.extraction
+  const author = [c.author, c.authorTitle].filter(Boolean).join(' — ')
+  const facts = [
+    e?.intermediary && `Société : ${e.intermediary}`,
+    e?.client && `Client : ${e.client}`,
+    e?.start && `Démarrage : ${e.start}`,
+    e?.remote && `Télétravail : ${e.remote}`,
+    e?.contactEmail && `Email : ${e.contactEmail}`,
+    e?.contactPhone && `Téléphone : ${e.contactPhone}`,
+  ].filter(Boolean)
+  return {
+    platform: c.source,
+    url: c.url,
+    title: e?.title ?? '',
+    contractType: e?.contractType ?? '',
+    location: e?.location ?? '',
+    remoteDays: e?.remoteDays ?? '',
+    duration: e?.duration ?? '',
+    tjmMin: e?.tjmMin ?? '',
+    tjmMax: e?.tjmMax ?? '',
+    salaryMin: e?.salaryMin ?? '',
+    salaryMax: e?.salaryMax ?? '',
+    tags: e?.techs ?? [],
+    notes: [...facts, facts.length ? '' : null, author && `Post de ${author}`, c.authorUrl, '', c.text]
+      .filter((line) => line !== null && line !== undefined)
+      .join('\n')
+      .trim(),
+  }
+}
+
+const formatTjm = (e: Extraction) =>
+  e.tjmMin && e.tjmMax && e.tjmMin !== e.tjmMax
+    ? `${e.tjmMin}–${e.tjmMax} €/j`
+    : `${e.tjmMin ?? e.tjmMax} €/j${!e.tjmMin ? ' max' : ''}`
+
+/** « 45–55 k€/an », « 50 k€/an ». */
+const formatSalary = (e: Extraction) => {
+  const k = (n: number) => `${Math.round(n / 1000)}`
+  const [min, max] = [e.salaryMin, e.salaryMax]
+  if (min && max && min !== max) return `${k(min)}–${k(max)} k€/an`
+  return `${k((min ?? max)!)} k€/an`
+}
+
+const remoteOf = (e: Extraction) =>
+  e.remoteDays !== null
+    ? e.remoteDays === 5
+      ? 'Full remote'
+      : e.remoteDays === 0
+        ? 'Sur site'
+        : `${e.remoteDays} j/sem de télétravail`
+    : e.remote
+
+function Fact({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+  return (
+    <Group gap={4} wrap="nowrap">
+      {icon}
+      <Text size="sm">{children}</Text>
+    </Group>
+  )
+}
+
+/** Synthèse de l'offre : ce qu'il faut savoir avant d'ouvrir le post. */
+function Synthesis({ e }: { e: Extraction }) {
+  const size = 15
+  const color = 'var(--mantine-color-dimmed)'
+  const contact = [e.contactName, e.contactEmail, e.contactPhone].filter(Boolean).join(' · ')
+  return (
+    <Stack gap={6} mb="xs">
+      {(e.title || e.contractType) && (
+        <Group gap="xs">
+          {e.title && <Text fw={600}>{e.title}</Text>}
+          {e.contractType && (
+            <Badge size="sm" variant="outline">
+              {e.contractType}
+            </Badge>
+          )}
+        </Group>
+      )}
+      <Group gap="md">
+        {e.location && <Fact icon={<IconMapPin size={size} color={color} />}>{e.location}</Fact>}
+        {(e.tjmMin || e.tjmMax) && (
+          <Fact icon={<IconCurrencyEuro size={size} color={color} />}>{formatTjm(e)}</Fact>
+        )}
+        {(e.salaryMin || e.salaryMax) && (
+          <Fact icon={<IconCurrencyEuro size={size} color={color} />}>{formatSalary(e)}</Fact>
+        )}
+        {remoteOf(e) && <Fact icon={<IconHome size={size} color={color} />}>{remoteOf(e)}</Fact>}
+        {e.duration && <Fact icon={<IconClock size={size} color={color} />}>{e.duration}</Fact>}
+        {e.start && <Fact icon={<IconCalendar size={size} color={color} />}>{e.start}</Fact>}
+        {(e.intermediary || e.client) && (
+          <Fact icon={<IconBuilding size={size} color={color} />}>
+            {[e.intermediary, e.client && `client ${e.client}`].filter(Boolean).join(' · ')}
+          </Fact>
+        )}
+        {contact && <Fact icon={<IconUser size={size} color={color} />}>{contact}</Fact>}
+      </Group>
+      {e.techs.length > 0 && (
+        <Group gap={4}>
+          {e.techs.map((t) => (
+            <Badge key={t} variant="light" size="sm">
+              {t}
+            </Badge>
+          ))}
+        </Group>
+      )}
+    </Stack>
+  )
+}
+
+function CaptureCard({
+  capture: c,
+  ai,
+  onCreate,
+  creating,
+}: {
+  capture: Capture
+  /** Claude est configuré côté API. */
+  ai: boolean
+  onCreate: () => void
+  creating: boolean
+}) {
+  const { update, remove, extract } = useCaptureMutations()
+  const seen = formatDay(localDay(c.lastSeenAt))
+
+  return (
+    <Card withBorder>
+      <Group justify="space-between" align="flex-start" wrap="nowrap" mb="xs">
+        <div>
+          <Group gap={6}>
+            {c.starred && (
+              <Tooltip label="Ajouté avec le bouton de l'extension">
+                <IconStarFilled size={14} color="var(--mantine-color-yellow-6)" />
+              </Tooltip>
+            )}
+            {c.authorUrl ? (
+              <Anchor href={c.authorUrl} target="_blank" rel="noreferrer" fw={600}>
+                {c.author ?? `Offre ${c.source}`}
+              </Anchor>
+            ) : (
+              <Text fw={600}>{c.author ?? `Offre ${c.source}`}</Text>
+            )}
+          </Group>
+          {c.authorTitle && (
+            <Text size="sm" c="dimmed" lineClamp={1}>
+              {c.authorTitle}
+            </Text>
+          )}
+        </div>
+        <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
+          {c.source} · vu le {seen}
+        </Text>
+      </Group>
+
+      {c.extraction && <Synthesis e={c.extraction} />}
+
+      {c.promoteError && !c.opportunity && (
+        <Alert color="orange" variant="light" p="xs" mb="xs">
+          <Text size="sm">Piste non créée : {c.promoteError}</Text>
+        </Alert>
+      )}
+
+      <Spoiler maxHeight={c.extraction ? 60 : 120} showLabel="Lire le post" hideLabel="Réduire">
+        <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
+          {c.text}
+        </Text>
+      </Spoiler>
+
+      <Group gap="xs" mt="sm">
+        <Button
+          component="a"
+          href={c.url}
+          target="_blank"
+          rel="noreferrer"
+          variant="default"
+          size="xs"
+          leftSection={<IconExternalLink size={14} />}
+        >
+          Voir le post
+        </Button>
+        {c.opportunity ? (
+          <Button
+            component={Link}
+            to={`/pistes/${c.opportunity.id}`}
+            variant="light"
+            size="xs"
+          >
+            Piste : {c.opportunity.title ?? `n° ${c.opportunity.id}`}
+          </Button>
+        ) : (
+          <Button
+            size="xs"
+            leftSection={<IconPlus size={14} />}
+            onClick={onCreate}
+            loading={creating}
+          >
+            Créer la piste
+          </Button>
+        )}
+        {((ai && c.extractedBy !== 'ai') || !c.extraction) && !c.opportunity && (
+          <Tooltip
+            label={
+              ai
+                ? 'Compléter la synthèse avec Claude (lieu, TJM, société…)'
+                : 'Extraire lieu, TJM, télétravail… du post'
+            }
+          >
+            <Button
+              size="xs"
+              variant="subtle"
+              leftSection={<IconSparkles size={14} />}
+              loading={extract.isPending}
+              onClick={() => extract.mutate(c.id)}
+            >
+              Analyser
+            </Button>
+          </Tooltip>
+        )}
+        {c.dismissedAt ? (
+          <Button
+            size="xs"
+            variant="subtle"
+            leftSection={<IconArrowBackUp size={14} />}
+            onClick={() => update.mutate({ id: c.id, dismissed: false })}
+          >
+            Remettre à trier
+          </Button>
+        ) : (
+          !c.opportunity && (
+            <Button
+              size="xs"
+              variant="subtle"
+              color="gray"
+              leftSection={<IconArchive size={14} />}
+              onClick={() => update.mutate({ id: c.id, dismissed: true })}
+            >
+              Écarter
+            </Button>
+          )
+        )}
+        {c.dismissedAt && (
+          <Button
+            size="xs"
+            variant="subtle"
+            color="red"
+            leftSection={<IconTrash size={14} />}
+            onClick={() => remove.mutate(c.id)}
+          >
+            Supprimer
+          </Button>
+        )}
+      </Group>
+    </Card>
+  )
+}
+
+/** Posts repérés par l'extension navigateur, à trier ou à transformer en pistes. */
+export function CapturesPage() {
+  const [status, setStatus] = useState<CaptureStatus>('inbox')
+  const { data, isPending, isError, error } = useCaptures(status)
+  const { data: counts } = useCaptureCounts()
+  const { update, promote } = useCaptureMutations()
+  const navigate = useNavigate()
+  /** Repérage dont la piste se crée à la main (création automatique impossible). */
+  const [creating, setCreating] = useState<Capture | null>(null)
+
+  /** Crée la piste et l'ouvre ; à défaut, ouvre le formulaire prérempli. */
+  const create = (c: Capture) =>
+    promote.mutate(c.id, {
+      onSuccess: ({ opportunityId }) => {
+        notifications.show({ color: 'green', message: 'Piste créée' })
+        void navigate(`/pistes/${opportunityId}`)
+      },
+      onError: (error) => {
+        notifications.show({
+          color: 'orange',
+          title: 'Piste à compléter',
+          message: error.message,
+        })
+        setCreating(c)
+      },
+    })
+
+  const label = (s: CaptureStatus) => {
+    const n = s === 'inbox' ? counts?.inbox : s === 'starred' ? counts?.starred : undefined
+    return n ? `${STATUS_LABELS[s]} (${n})` : STATUS_LABELS[s]
+  }
+
+  return (
+    <Stack>
+      <div>
+        <Title order={2}>Repérages</Title>
+        <Text c="dimmed">
+          Missions repérées par l'extension dans ton fil LinkedIn et tes recherches de posts, avec
+          leur synthèse. Crée la piste en un clic, ou écarte le post.
+        </Text>
+      </div>
+
+      <SegmentedControl
+        value={status}
+        onChange={(v) => setStatus(v as CaptureStatus)}
+        data={(Object.keys(STATUS_LABELS) as CaptureStatus[]).map((s) => ({
+          value: s,
+          label: label(s),
+        }))}
+        style={{ alignSelf: 'flex-start' }}
+      />
+
+      {isPending ? (
+        <Center p="xl">
+          <Loader />
+        </Center>
+      ) : isError ? (
+        <Alert color="red" title="Impossible de charger les repérages">
+          {error.message}
+        </Alert>
+      ) : data.length === 0 ? (
+        <Text c="dimmed">{EMPTY[status]}</Text>
+      ) : (
+        data.map((c) => (
+          <CaptureCard
+            key={c.id}
+            capture={c}
+            ai={counts?.ai ?? false}
+            onCreate={() => create(c)}
+            creating={promote.isPending && promote.variables === c.id}
+          />
+        ))
+      )}
+
+      <OpportunityModal
+        opened={creating !== null}
+        onClose={() => setCreating(null)}
+        prefill={creating ? prefillOf(creating) : undefined}
+        onCreated={(o) => {
+          if (creating) update.mutate({ id: creating.id, opportunityId: o.id })
+        }}
+      />
+    </Stack>
+  )
+}

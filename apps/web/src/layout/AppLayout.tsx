@@ -1,4 +1,4 @@
-import { AppShell, Burger, Group, NavLink, Title } from '@mantine/core'
+import { AppShell, Badge, Burger, Group, NavLink, Title } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import {
   IconBriefcase,
@@ -7,9 +7,11 @@ import {
   IconFlag,
   IconLayoutDashboard,
   IconLayoutKanban,
+  IconRadar,
   IconSettings,
 } from '@tabler/icons-react'
 import { NavLink as RouterNavLink, Outlet } from 'react-router'
+import { useCaptureCounts } from '../captures.ts'
 import { CampaignSelect } from '../components/CampaignSelect.tsx'
 import { NotificationBell } from '../components/NotificationBell.tsx'
 import { UserMenu } from '../components/UserMenu.tsx'
@@ -17,6 +19,7 @@ import { UserMenu } from '../components/UserMenu.tsx'
 const links = [
   { to: '/', label: 'Tableau de bord', icon: IconLayoutDashboard },
   { to: '/pistes', label: 'Pistes', icon: IconBriefcase },
+  { to: '/reperages', label: 'Repérages', icon: IconRadar },
   { to: '/pipeline', label: 'Pipeline', icon: IconLayoutKanban },
   { to: '/contacts', label: 'Contacts', icon: IconAddressBook },
   { to: '/entreprises', label: 'Entreprises', icon: IconBuildingSkyscraper },
@@ -26,6 +29,7 @@ const links = [
 
 export function AppLayout() {
   const [opened, { toggle, close }] = useDisclosure()
+  const { data: counts } = useCaptureCounts()
 
   return (
     <AppShell
@@ -58,6 +62,13 @@ export function AppLayout() {
             end={to === '/'}
             label={label}
             leftSection={<Icon size={18} />}
+            rightSection={
+              to === '/reperages' && counts?.inbox ? (
+                <Badge size="sm" variant="light" circle={counts.inbox < 10}>
+                  {counts.inbox}
+                </Badge>
+              ) : undefined
+            }
             onClick={close}
           />
         ))}

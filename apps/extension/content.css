@@ -1,0 +1,46 @@
+/* Marquage des posts dans LinkedIn (préfixe sjx- pour ne rien écraser). */
+.sjx-match {
+  outline: 2px solid #228be6 !important;
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+
+.sjx-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 12px;
+  font: 600 12px/1.4 system-ui, sans-serif;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.sjx-tag {
+  color: #1864ab;
+}
+
+.sjx-add {
+  margin-left: auto;
+  padding: 2px 10px;
+  border: 1px solid #228be6;
+  border-radius: 999px;
+  background: #fff;
+  color: #1864ab;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sjx-add:hover:not(:disabled) {
+  background: #e7f5ff;
+}
+
+.sjx-add:disabled {
+  cursor: default;
+  opacity: 0.8;
+}
+
+.sjx-add.sjx-done {
+  border-color: #2f9e44;
+  color: #2b8a3e;
+}
