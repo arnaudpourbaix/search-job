@@ -97,6 +97,7 @@ export class CapturePostsDto {
 
 export const CAPTURE_STATUSES = [
   'inbox',
+  'pending',
   'starred',
   'dismissed',
   'linked',

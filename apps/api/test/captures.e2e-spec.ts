@@ -530,7 +530,8 @@ TJM : 600-700 €
         .expect(200);
       expect(res.body).toMatchObject({ offers: 10, created: 10 });
 
-      const offer = (await list()).find(
+      // Page de l'offre pas encore lue : l'offre attend dans « En attente ».
+      const offer = (await list('pending')).find(
         (c) => c.externalId === 'job:4486367070',
       ) as (Capture & { extraction: Record<string, unknown> }) | undefined;
       expect(offer?.extraction).toMatchObject({
@@ -612,6 +613,10 @@ TJM : 600-700 €
 
     it('met en file les offres LinkedIn reçues par mail', async () => {
       expect((await offer()).pageStatus).toBe('pending');
+      // À part, dans « En attente », tant que la page n'est pas lue.
+      const ids = (captures: Capture[]) => captures.map((c) => c.externalId);
+      expect(ids(await list('pending'))).toContain(`job:${ID}`);
+      expect(ids(await list())).not.toContain(`job:${ID}`);
     });
 
     it('lit la page : intitulé, société, candidats et description', async () => {

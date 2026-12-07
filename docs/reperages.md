@@ -50,17 +50,18 @@ ignorés pour la synthèse mais gardés dans le texte du repérage.
 
 Le mail ne donne ni description ni nombre de candidats : l'API lit ensuite la **page publique
 de l'offre** (sans connexion), **une page par minute au plus**, toutes offres confondues, pour
-que le trafic reste celui d'une personne qui consulte des offres. Pendant l'attente, le repérage
-affiche « Lecture de l'offre… ». La page complète la synthèse : intitulé exact, société, lieu,
+que le trafic reste celui d'une personne qui consulte des offres. Pendant l'attente, l'offre est
+dans l'onglet **En attente** (badge « Lecture de l'offre… ») ; une fois lue, elle passe à trier. La page complète la synthèse : intitulé exact, société, lieu,
 contrat, technos, télétravail cité dans la description, et le **nombre de candidats** (« 68
 candidats », « Plus de 100 candidats »), affiché dans la synthèse ; la description s'ajoute au
 texte du post. Une offre reçue à nouveau par mail est relue, pour mettre à jour ce nombre.
 
 - La lecture est lancée chaque minute par le script Gmail (fonction `readJobPages`, installée
-  par `install`) et, quand l'API tourne, par son propre cron ; un appel trop tôt ne fait rien.
+  par `install`) ; en local, le cron de l'API s'en charge aussi (pas sur Vercel, qui gèle
+  l'instance après chaque réponse). Un appel trop tôt ne fait rien.
 - Si LinkedIn refuse (code 429, page de connexion…), toute lecture est suspendue 30 min, puis
-  1 h, puis 1 h 30 ; au troisième refus, l'offre est abandonnée (« Page de l'offre non lue ») et
-  garde les infos du mail. Une offre disparue est abandonnée tout de suite.
+  1 h ; au troisième refus de suite, toutes les offres en attente passent à trier avec les infos
+  du mail (« Page de l'offre non lue »). Une offre disparue y passe tout de suite.
 
 Pour une offre d'emploi, la société est l'**employeur** (entreprise de la piste), pas un
 intermédiaire : **Créer la piste** fonctionne donc directement.
@@ -145,6 +146,7 @@ piste** ouvre le formulaire prérempli.
 | **À trier** | Ni écartés ni transformés en piste. Les posts marqués d'une étoile d'abord. Le nombre s'affiche aussi dans le menu. |
 | **Ajoutés** | Les posts à trier ajoutés avec le bouton de l'extension (piste non créée). |
 | **En piste** | Posts dont une piste a été créée, avec le lien vers la piste. |
+| **En attente** | Offres d'emploi LinkedIn dont la page n'est pas encore lue (une par minute). Elles passent ensuite à trier. |
 | **Écartés** | Posts écartés : on peut les remettre à trier ou les supprimer, un par un ou tous d'un coup (**Tout supprimer**). Un post supprimé puis revu (fil LinkedIn, alerte) revient dans « À trier ». |
 
 ## Jetons d'accès

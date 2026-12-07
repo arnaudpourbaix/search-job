@@ -41,7 +41,13 @@ const PAGE_TEXT_MARK = '\n\n— Page de l’offre —';
 const LIST_LIMIT = 200;
 
 const statusFilter: Record<CaptureStatus, Prisma.CapturedPostWhereInput> = {
-  inbox: { dismissedAt: null, opportunityId: null },
+  // Les offres dont la page est en cours de lecture attendent à part (« En attente »).
+  inbox: {
+    dismissedAt: null,
+    opportunityId: null,
+    OR: [{ pageStatus: null }, { pageStatus: { not: 'pending' } }],
+  },
+  pending: { dismissedAt: null, opportunityId: null, pageStatus: 'pending' },
   starred: { dismissedAt: null, opportunityId: null, starred: true },
   dismissed: { dismissedAt: { not: null } },
   linked: { opportunityId: { not: null } },
@@ -313,9 +319,9 @@ export class CapturesService {
   /**
    * Lit la page d'une offre LinkedIn en attente : une page par minute au plus, toutes
    * offres et tous utilisateurs confondus (même adresse IP). Appelé chaque minute par le
-   * script Gmail et par le cron de l'API ; un appel trop tôt ne fait rien. Un refus de
-   * LinkedIn suspend toute lecture (30 min, puis 1 h, puis 1 h 30) ; au troisième, l'offre
-   * est abandonnée et garde les infos du mail.
+   * script Gmail (et par le cron de l'API hors Vercel) ; un appel trop tôt ne fait rien.
+   * Un refus de LinkedIn suspend toute lecture (30 min, puis 1 h) ; au troisième refus de
+   * suite, toutes les offres en attente passent à trier avec les infos du mail.
    */
   async readNextPage(): Promise<{ id: number; status: string } | null> {
     const now = new Date();
@@ -365,16 +371,23 @@ export class CapturesService {
       );
       await this.prisma.capturedPost.update({
         where: { id: next.id },
-        data:
-          attempts >= PAGE_MAX_ATTEMPTS
-            ? { pageStatus: 'failed' }
-            : // Date future : aucune lecture avant (voir l'intervalle ci-dessus).
-              {
-                pageCheckedAt: new Date(
-                  now.getTime() + attempts * PAGE_BACKOFF,
-                ),
-              },
+        // Date future : aucune lecture avant (voir l'intervalle ci-dessus).
+        data: {
+          pageCheckedAt: new Date(now.getTime() + attempts * PAGE_BACKOFF),
+        },
       });
+      if (attempts >= PAGE_MAX_ATTEMPTS) {
+        // LinkedIn refuse de façon répétée : toutes les offres en attente passent à trier
+        // avec les infos du mail, au lieu d'attendre des heures. Les suivantes seront
+        // retentées à leur arrivée.
+        const { count } = await this.prisma.capturedPost.updateMany({
+          where: { pageStatus: 'pending' },
+          data: { pageStatus: 'failed' },
+        });
+        this.logger.warn(
+          `LinkedIn refuse les lectures : ${count} offre(s) passée(s) à trier sans leur page`,
+        );
+      }
       return { id: next.id, status: 'blocked' };
     }
 
@@ -418,6 +431,9 @@ export class CapturesService {
   /** Lecture des pages en attente, si l'API tourne (en local, ou instance Vercel active). */
   @Cron(CronExpression.EVERY_MINUTE)
   async readPagesOnSchedule() {
+    // Sur Vercel, l'instance est gelée dès la réponse envoyée : une lecture lancée par le
+    // cron y reste suspendue et expire. Le script Gmail s'en charge (POST pages/next).
+    if (process.env.VERCEL) return;
     try {
       await this.readNextPage();
     } catch (e) {
@@ -436,9 +452,12 @@ export class CapturesService {
 
   /** Nombre de repérages à traiter (pastille du menu) et disponibilité de Claude. */
   async counts(userId: number) {
-    const [inbox, starred] = await Promise.all([
+    const [inbox, pending, starred] = await Promise.all([
       this.prisma.capturedPost.count({
         where: { userId, ...statusFilter.inbox },
+      }),
+      this.prisma.capturedPost.count({
+        where: { userId, ...statusFilter.pending },
       }),
       this.prisma.capturedPost.count({
         where: { userId, ...statusFilter.starred },
@@ -446,6 +465,7 @@ export class CapturesService {
     ]);
     return {
       inbox,
+      pending,
       starred,
       ai: this.ai.enabled,
       transit: this.transit.enabled,

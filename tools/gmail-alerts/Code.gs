@@ -85,7 +85,7 @@ function lighten(html) {
  */
 function readJobPages() {
   const props = PropertiesService.getScriptProperties();
-  const apiUrl = (props.getProperty('API_URL') || '').replace(//+$/, '');
+  const apiUrl = (props.getProperty('API_URL') || '').replace(/\/+$/, '');
   const token = props.getProperty('TOKEN');
   if (!apiUrl || !token) return;
   const res = UrlFetchApp.fetch(`${apiUrl}/api/captures/pages/next`, {

@@ -58,7 +58,7 @@ export type Capture = {
   opportunity: { id: number; title: string | null } | null
 }
 
-export type CaptureStatus = 'inbox' | 'starred' | 'dismissed' | 'linked'
+export type CaptureStatus = 'inbox' | 'pending' | 'starred' | 'dismissed' | 'linked'
 
 export type CaptureUpdate = {
   dismissed?: boolean
@@ -72,9 +72,14 @@ export const useCaptures = (status: CaptureStatus) =>
   useQuery({
     queryKey: [...CAPTURES_KEY, status],
     queryFn: () => api.get<Capture[]>(`/captures?status=${status}`),
-    // Pages d'offres en cours de lecture (une par minute) : la liste se met à jour seule.
+    // Pages d'offres en cours de lecture (une par minute) : les offres lues quittent « En
+    // attente » pour « À trier », les deux listes se mettent à jour seules.
     refetchInterval: (query) =>
-      query.state.data?.some((c) => c.pageStatus === 'pending') ? 30_000 : false,
+      query.state.data?.some((c) => c.pageStatus === 'pending')
+        ? 30_000
+        : status === 'inbox'
+          ? 60_000
+          : false,
   })
 
 /** Repérages à traiter (pastille du menu). */
@@ -82,9 +87,14 @@ export const useCaptureCounts = () =>
   useQuery({
     queryKey: [...CAPTURES_KEY, 'counts'],
     queryFn: () =>
-      api.get<{ inbox: number; starred: number; ai: boolean; transit: boolean }>(
-        '/captures/counts',
-      ),
+      api.get<{
+        inbox: number
+        /** Offres dont la page est en cours de lecture. */
+        pending: number
+        starred: number
+        ai: boolean
+        transit: boolean
+      }>('/captures/counts'),
     // Les posts arrivent de l'extension, pas de cet onglet : on regarde régulièrement.
     refetchInterval: 60_000,
   })

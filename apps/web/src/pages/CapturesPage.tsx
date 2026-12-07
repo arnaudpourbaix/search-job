@@ -50,6 +50,7 @@ import { formatDay, localDay } from '../format.ts'
 
 const STATUS_LABELS: Record<CaptureStatus, string> = {
   inbox: 'À trier',
+  pending: 'En attente',
   starred: 'Ajoutés',
   linked: 'En piste',
   dismissed: 'Écartés',
@@ -58,6 +59,8 @@ const STATUS_LABELS: Record<CaptureStatus, string> = {
 const EMPTY: Record<CaptureStatus, string> = {
   inbox:
     "Rien à trier. Les posts repérés par l'extension dans ton fil LinkedIn arrivent ici.",
+  pending:
+    "Aucune offre en attente. Les offres LinkedIn reçues par mail attendent ici que leur page soit lue (une par minute), puis passent à trier.",
   starred: "Aucun post ajouté avec le bouton de l'extension.",
   linked: 'Aucun repérage transformé en piste.',
   dismissed: 'Aucun repérage écarté.',
@@ -426,7 +429,14 @@ export function CapturesPage() {
     })
 
   const label = (s: CaptureStatus) => {
-    const n = s === 'inbox' ? counts?.inbox : s === 'starred' ? counts?.starred : undefined
+    const n =
+      s === 'inbox'
+        ? counts?.inbox
+        : s === 'pending'
+          ? counts?.pending
+          : s === 'starred'
+            ? counts?.starred
+            : undefined
     return n ? `${STATUS_LABELS[s]} (${n})` : STATUS_LABELS[s]
   }
 
