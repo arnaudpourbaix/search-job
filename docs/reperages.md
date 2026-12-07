@@ -59,9 +59,10 @@ texte du post. Une offre reçue à nouveau par mail est relue, pour mettre à jo
 - Les pages sont lues **depuis ton poste**, pendant qu'il tourne :
 
   ```
-  cd apps/api
   npm run pages:prod
   ```
+
+  (à la racine du dépôt, ou dans `apps/api`)
 
   La commande lit une page par minute et écrit dans la base de production ; elle ne lance ni
   serveur web ni les autres tâches programmées. LinkedIn refuse par intermittence les adresses

@@ -12,6 +12,8 @@
     "dev:api:prod": "npm run start:dev:prod -w api",
     "dev:web": "npm run dev -w web",
     "dev:web:after-api": "wait-on -t 120000 tcp:localhost:3000 && npm run dev:web",
+    "pages": "npm run pages -w api",
+    "pages:prod": "npm run pages:prod -w api",
     "build": "npm run build -w api && npm run build -w web"
   },
   "allowScripts": {
