@@ -188,6 +188,10 @@ piste** ouvre le formulaire prérempli.
 | **En attente** | Offres d'emploi LinkedIn dont la page n'est pas encore lue (une par minute). Elles passent ensuite à trier. |
 | **Écartés** | Posts écartés : on peut les remettre à trier ou les supprimer, un par un ou tous d'un coup (**Tout supprimer**). Un post supprimé puis revu (fil LinkedIn, alerte) revient dans « À trier ». |
 
+Chaque repérage montre sa synthèse, pas le texte lu (souvent sans sa mise en forme) :
+l'intitulé et **Voir l'offre** ouvrent la page d'origine (post LinkedIn, offre Free-Work ou
+LinkedIn). Le texte reste utilisé pour la synthèse, les mots exclus et les notes de la piste.
+
 ## Jetons d'accès
 
 L'extension s'identifie avec un **jeton d'accès** créé dans **Paramètres → Extension

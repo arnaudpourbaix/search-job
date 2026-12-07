@@ -8,7 +8,6 @@ import {
   Group,
   Loader,
   SegmentedControl,
-  Spoiler,
   Stack,
   Text,
   Title,
@@ -57,10 +56,9 @@ const STATUS_LABELS: Record<CaptureStatus, string> = {
 }
 
 const EMPTY: Record<CaptureStatus, string> = {
-  inbox:
-    "Rien à trier. Les posts repérés par l'extension dans ton fil LinkedIn arrivent ici.",
+  inbox: "Rien à trier. Les posts repérés par l'extension dans ton fil LinkedIn arrivent ici.",
   pending:
-    "Aucune offre en attente. Les offres LinkedIn reçues par mail attendent ici que leur page soit lue (une par minute), puis passent à trier.",
+    'Aucune offre en attente. Les offres LinkedIn reçues par mail attendent ici que leur page soit lue (une par minute), puis passent à trier.',
   starred: "Aucun post ajouté avec le bouton de l'extension.",
   linked: 'Aucun repérage transformé en piste.',
   dismissed: 'Aucun repérage écarté.',
@@ -91,7 +89,14 @@ function prefillOf(c: Capture): OpportunityPrefill {
     salaryMin: e?.salaryMin ?? '',
     salaryMax: e?.salaryMax ?? '',
     tags: e?.techs ?? [],
-    notes: [...facts, facts.length ? '' : null, author && `Post de ${author}`, c.authorUrl, '', c.text]
+    notes: [
+      ...facts,
+      facts.length ? '' : null,
+      author && `Post de ${author}`,
+      c.authorUrl,
+      '',
+      c.text,
+    ]
       .filter((line) => line !== null && line !== undefined)
       .join('\n')
       .trim(),
@@ -137,7 +142,16 @@ function Fact({ icon, children }: { icon: ReactNode; children: ReactNode }) {
 }
 
 /** Synthèse de l'offre : ce qu'il faut savoir avant d'ouvrir le post. */
-function Synthesis({ e, transitMinutes }: { e: Extraction; transitMinutes: number | null }) {
+function Synthesis({
+  e,
+  transitMinutes,
+  url,
+}: {
+  e: Extraction
+  transitMinutes: number | null
+  /** Page d'origine : l'intitulé y mène. */
+  url: string
+}) {
   const size = 15
   const color = 'var(--mantine-color-dimmed)'
   const contact = [e.contactName, e.contactEmail, e.contactPhone].filter(Boolean).join(' · ')
@@ -145,7 +159,11 @@ function Synthesis({ e, transitMinutes }: { e: Extraction; transitMinutes: numbe
     <Stack gap={6} mb="xs">
       {(e.title || e.contractType) && (
         <Group gap="xs">
-          {e.title && <Text fw={600}>{e.title}</Text>}
+          {e.title && (
+            <Anchor href={url} target="_blank" rel="noreferrer" fw={600} c="inherit">
+              {e.title}
+            </Anchor>
+          )}
           {e.contractType && (
             <Badge size="sm" variant="outline">
               {e.contractType}
@@ -260,7 +278,7 @@ function CaptureCard({
         </Stack>
       </Group>
 
-      {c.extraction && <Synthesis e={c.extraction} transitMinutes={c.transitMinutes} />}
+      {c.extraction && <Synthesis e={c.extraction} transitMinutes={c.transitMinutes} url={c.url} />}
 
       {c.dismissedAt && c.dismissReason && (
         <Alert color="gray" variant="light" p="xs" mb="xs">
@@ -274,31 +292,20 @@ function CaptureCard({
         </Alert>
       )}
 
-      <Spoiler maxHeight={c.extraction ? 60 : 120} showLabel="Lire le post" hideLabel="Réduire">
-        <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
-          {c.text}
-        </Text>
-      </Spoiler>
-
       <Group gap="xs" mt="sm">
         <Button
           component="a"
           href={c.url}
           target="_blank"
           rel="noreferrer"
-          variant="default"
+          variant="light"
           size="xs"
           leftSection={<IconExternalLink size={14} />}
         >
-          Voir le post
+          Voir l'offre
         </Button>
         {c.opportunity ? (
-          <Button
-            component={Link}
-            to={`/pistes/${c.opportunity.id}`}
-            variant="light"
-            size="xs"
-          >
+          <Button component={Link} to={`/pistes/${c.opportunity.id}`} variant="light" size="xs">
             Piste : {c.opportunity.title ?? `n° ${c.opportunity.id}`}
           </Button>
         ) : (
