@@ -21,6 +21,8 @@ export type AuthUser = {
   maxTransitMinutes: number | null;
   /** Écarte d'office les repérages sans télétravail. */
   requireRemote: boolean;
+  /** Mots qui écartent d'office un repérage. */
+  excludedKeywords: string[];
 };
 
 export type AuthedRequest = Request & { user?: AuthUser };

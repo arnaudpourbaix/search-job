@@ -911,6 +911,43 @@ TJM : 600-700 €
       }
     });
 
+    it('écarte les offres qui exigent un mot exclu', async () => {
+      await settings({ excludedKeywords: 'React' }).expect(400);
+      const react = post({
+        text: 'Développeur Fullstack React / Node (H/F)\nMission freelance, TJM 600 €',
+      });
+      const mustHave = post({
+        text: 'Tech Lead Fullstack (H/F)\nMission freelance, TJM 600 €\nMust have\nSolid skills in Node.js, React, MongoDB',
+      });
+      // Cité comme optionnel : gardé.
+      const optional = post({
+        text: 'Tech Lead Angular (H/F)\nMission freelance, TJM 600 €\nReact apprécié',
+      });
+      try {
+        await extension('post', '/captures')
+          .send({ posts: [react, mustHave, optional] })
+          .expect(200);
+        await settings({ excludedKeywords: [' react ', 'REACT', ''] }).expect(
+          204,
+        );
+        expect(await find(react.externalId)).toMatchObject({
+          dismissReason: 'Mot exclu : « react »',
+        });
+        expect(await find(mustHave.externalId)).toMatchObject({
+          dismissReason: 'Mot exclu : « react »',
+        });
+        expect((await find(optional.externalId)).dismissedAt).toBeNull();
+
+        await settings({ excludedKeywords: [] }).expect(204);
+        expect(await find(react.externalId)).toMatchObject({
+          dismissedAt: null,
+          dismissReason: null,
+        });
+      } finally {
+        await settings({ excludedKeywords: [] }).expect(204);
+      }
+    });
+
     it("n'écarte pas un post ajouté avec le bouton", async () => {
       try {
         await settings({

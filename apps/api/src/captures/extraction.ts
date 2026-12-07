@@ -144,6 +144,63 @@ const wordRe = (word: string) =>
     'u',
   );
 
+/** Premier mot ou expression de la liste présent, en entier, dans le texte ; sinon null. */
+export function findWord(text: string, words: string[]): string | null {
+  const f = fold(text);
+  return words.find((w) => w.trim() && wordRe(w.trim()).test(f)) ?? null;
+}
+
+/**
+ * Mention d'une compétence optionnelle (« c'est un plus », « nice to have »…) ou citée
+ * en exemple parmi d'autres (« e.g. », « such as »), texte replié.
+ */
+const OPTIONAL_RE =
+  /(^|[^\p{L}])(un plus|un atout|un bonus|bonus|apprecie(e|es|s)?|appreciable|souhaite(e|es|s)?|souhaitable|idealement|optionnel(le|les|s)?|facultati(f|ve|fs|ves)|pas obligatoire|serait un|par exemple|ou equivalent|ou similaire|envie d'apprendre|nice[ -]to[ -]have|is a plus|a plus|would be|ideally|preferred|pluses|eg|such as|for example|or similar|or equivalent|willing(ness)? to learn|not required|not mandatory)(?=$|[^\p{L}])/u;
+
+/** Titre d'une autre section : il met fin à une section optionnelle. */
+const SECTION_RE =
+  /(^|[^\p{L}])(must[ -]have|required|requirements|requis|indispensable|obligatoire|prerequis|profil|about|a propos|avantages|benefits|perks|missions?|responsibilit|process|processus|pourquoi|why|what we offer|ce que nous|remuneration|salaire|salary|compensation|role|poste|qui sommes)/u;
+
+/**
+ * Premier mot de la liste exigé par l'offre : présent dans le texte, hors des passages
+ * qui le disent optionnel. Une phrase qui porte une mention optionnelle (« C'est un
+ * plus si tu maîtrises React ») est ignorée ; un titre qui en porte une (« Nice
+ * to have : ») fait ignorer les lignes suivantes, jusqu'à une ligne vide ou le titre
+ * d'une autre section. En cas de doute, le mot n'est pas retenu.
+ */
+export function findRequiredWord(text: string, words: string[]): string | null {
+  const required: string[] = [];
+  let optionalSection = false;
+  for (const raw of fold(text).split('\n')) {
+    // « e.g. » et « i.e. » ne coupent pas la phrase.
+    const line = raw
+      .trim()
+      .replace(/(^|[^\p{L}])e\.g\./gu, '$1eg')
+      .replace(/(^|[^\p{L}])i\.e\./gu, '$1ie');
+    if (!line) {
+      optionalSection = false;
+      continue;
+    }
+    // Titre de section : court, sans phrase, terminé par « : » ou de quatre mots au plus.
+    const title =
+      line.length <= 60 &&
+      !/[.!?;]\s/.test(line) &&
+      (/:\s*$/.test(line) || line.split(/\s+/).length <= 4);
+    if (title && OPTIONAL_RE.test(line)) {
+      optionalSection = true;
+      continue;
+    }
+    if (optionalSection) {
+      if (title && SECTION_RE.test(line)) optionalSection = false;
+      else continue;
+    }
+    for (const sentence of line.split(/(?<=[.!?;])\s+/)) {
+      if (!OPTIONAL_RE.test(sentence)) required.push(sentence);
+    }
+  }
+  return findWord(required.join('\n'), words);
+}
+
 /** Ligne nettoyée : emojis, puces et ponctuation de fin retirés. */
 function tidy(value: string | undefined | null, max = 120): string | null {
   if (!value) return null;

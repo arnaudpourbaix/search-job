@@ -22,11 +22,13 @@ export function transitUrl(destination: string, origin: string | null) {
 /** Adresse de départ des itinéraires (paramètres), ou null. */
 export const useHomeAddress = () => useMe().data?.homeAddress ?? null
 
-export type Itinerary = Partial<Pick<Me, 'homeAddress' | 'maxTransitMinutes' | 'requireRemote'>>
+export type Itinerary = Partial<
+  Pick<Me, 'homeAddress' | 'maxTransitMinutes' | 'requireRemote' | 'excludedKeywords'>
+>
 
 /**
- * Modifie l'adresse de départ, le temps de trajet maximum (null : effacés) ou l'exigence
- * de télétravail ; un champ absent reste inchangé. L'API trie
+ * Modifie l'adresse de départ, le temps de trajet maximum (null : effacés) , l'exigence
+ * de télétravail ou les mots exclus ; un champ absent reste inchangé. L'API trie
  * alors de nouveau les repérages : leur liste est rechargée.
  */
 export function useUpdateItinerary() {

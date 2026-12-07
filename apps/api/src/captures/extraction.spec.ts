@@ -1,4 +1,6 @@
 import {
+  findRequiredWord,
+  findWord,
   extractRemote,
   extractRules,
   extractTjm,
@@ -162,5 +164,85 @@ describe('mergeExtraction', () => {
     expect(merged.title).toBe('Développeur Angular');
     expect(merged.location).toBe('Lille');
     expect(merged.techs).toEqual(['angular', 'RxJS']);
+  });
+});
+
+describe('findWord', () => {
+  const stack = 'Fullstack JS\nReact\nNode.js\nTypeScript\nMongoDB';
+
+  it('trouve un mot entier, sans casse ni accents', () => {
+    expect(findWord(stack, ['Vue', 'react'])).toBe('react');
+    expect(findWord('Développeur PHP Symfony', ['developpeur php'])).toBe(
+      'developpeur php',
+    );
+    expect(findWord('Stack : React.js, Redux', ['React'])).toBe('React');
+  });
+
+  it('ignore un mot contenu dans un autre, et les mots vides', () => {
+    expect(findWord('Expérience ReactJS', ['React'])).toBeNull();
+    expect(findWord('Angular, NestJS', ['Java', ' ', 'Nest'])).toBeNull();
+    expect(findWord(stack, [])).toBeNull();
+  });
+});
+
+describe('findRequiredWord', () => {
+  it('retient un mot exigé', () => {
+    const lemlist = [
+      'About You',
+      'Must have',
+      '8+ years in TypeScript / JavaScript (frontend + backend)',
+      'Solid skills in Node.js, React, MongoDB',
+    ].join('\n');
+    expect(findRequiredWord(lemlist, ['React'])).toBe('React');
+  });
+
+  it('ignore une phrase qui le dit optionnel', () => {
+    const skello =
+      "Agnosticisme technique & adaptabilité : Tu as une solide expérience en développement. Si tu ne connais pas encore notre stack, tu as la capacité et l'envie de monter rapidement en compétences dessus. C'est un plus si tu la maîtrises déjà : Node JS / React / JS.";
+    expect(findRequiredWord(skello, ['React'])).toBeNull();
+    expect(
+      findRequiredWord('Stack : Angular. React apprécié.', ['React', 'Vue']),
+    ).toBeNull();
+    expect(
+      findRequiredWord('Requis : React. Vue est un plus.', ['Vue', 'React']),
+    ).toBe('React');
+  });
+
+  it("ignore un mot cité en exemple parmi d'autres", () => {
+    expect(
+      findRequiredWord(
+        'Experience using modern web technologies (e.g., TypeScript, Angular, React, and HTML/CSS).',
+        ['React'],
+      ),
+    ).toBeNull();
+    expect(
+      findRequiredWord(
+        'Experience using web technologies e.g. Angular or React. Node.js required.',
+        ['React', 'Node.js'],
+      ),
+    ).toBe('Node.js');
+    expect(
+      findRequiredWord(
+        'Hands-on experience and willingness to learn across frontend (TypeScript, React, Angular)',
+        ['React'],
+      ),
+    ).toBeNull();
+  });
+
+  it("ignore une section optionnelle jusqu'à la suivante", () => {
+    const text = [
+      'Must have',
+      'Angular, NestJS',
+      'Nice to have:',
+      'React',
+      'Docker',
+      'Avantages',
+      'Mutuelle, React Conf offerte',
+    ].join('\n');
+    expect(findRequiredWord(text, ['React'])).toBe('React');
+    expect(findRequiredWord(text, ['Docker'])).toBeNull();
+    expect(
+      findRequiredWord('Bonus\nReact\n\nKubernetes requis', ['React']),
+    ).toBeNull();
   });
 });

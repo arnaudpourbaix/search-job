@@ -1,4 +1,14 @@
-import { Button, Card, Group, NumberInput, Switch, Text, TextInput, Title } from '@mantine/core'
+import {
+  Button,
+  Card,
+  Group,
+  NumberInput,
+  Switch,
+  TagsInput,
+  Text,
+  TextInput,
+  Title,
+} from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { IconCheck } from '@tabler/icons-react'
 import { useState } from 'react'
@@ -8,7 +18,7 @@ import { useUpdateItinerary } from '../maps.ts'
 
 /**
  * Adresse de départ des itinéraires vers le lieu des pistes, et tri d'office des
- * repérages : temps de trajet maximum, offres sans télétravail.
+ * repérages : temps de trajet maximum, offres sans télétravail, mots exclus.
  */
 export function HomeAddressCard() {
   const me = useMe().data
@@ -87,6 +97,23 @@ export function HomeAddressCard() {
         onChange={(e) =>
           update.mutate(
             { requireRemote: e.currentTarget.checked },
+            { onError: (error) => notifications.show({ color: 'red', message: error.message }) },
+          )
+        }
+      />
+      <TagsInput
+        mt="md"
+        label="Mots exclus"
+        description="Une offre qui exige l'un de ces mots ou expressions (dans l'intitulé, la société ou le texte) est écartée d'office, sauf ajoutée avec le bouton de l'extension. Une mention optionnelle (« c'est un plus », « nice to have », « e.g. ») ne compte pas. Casse et accents ignorés, mots entiers."
+        placeholder="ex. React, PHP, alternance"
+        clearable
+        splitChars={[',', ';']}
+        maxTags={200}
+        value={me?.excludedKeywords ?? []}
+        disabled={update.isPending}
+        onChange={(excludedKeywords) =>
+          update.mutate(
+            { excludedKeywords },
             { onError: (error) => notifications.show({ color: 'red', message: error.message }) },
           )
         }

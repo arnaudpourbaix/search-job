@@ -1,6 +1,8 @@
 import { Body, Controller, HttpCode, Patch } from '@nestjs/common';
 import { Transform } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsInt,
   IsOptional,
@@ -72,6 +74,31 @@ class UpdatePreferencesBody {
   @IsOptional()
   @IsBoolean({ message: 'requireRemote doit être vrai ou faux' })
   requireRemote?: boolean;
+
+  /** Mots ou expressions qui écartent d'office un repérage ; doublons et vides retirés. */
+  @Transform(({ value }: { value: unknown }) =>
+    Array.isArray(value)
+      ? [
+          ...new Map(
+            value
+              .map((v) =>
+                typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : v,
+              )
+              .filter((v) => v !== '')
+              .map((v) => [typeof v === 'string' ? v.toLowerCase() : v, v]),
+          ).values(),
+        ]
+      : value,
+  )
+  @IsOptional()
+  @IsArray({ message: 'Les mots exclus doivent être une liste' })
+  @ArrayMaxSize(200, { message: 'Au plus 200 mots exclus' })
+  @IsString({ each: true, message: 'Chaque mot exclu doit être un texte' })
+  @MaxLength(80, {
+    each: true,
+    message: 'Un mot exclu fait au plus 80 caractères',
+  })
+  excludedKeywords?: string[];
 }
 
 /** Réglages du compte ; ils sont lus avec l'utilisateur connecté (/auth/me). */
@@ -94,13 +121,15 @@ export class PreferencesController {
         maxTransitMinutes: body.maxTransitMinutes,
         // null n'est pas un booléen accepté : ignoré.
         requireRemote: body.requireRemote ?? undefined,
+        excludedKeywords: body.excludedKeywords ?? undefined,
       },
     });
-    // Départ, maximum ou exigence de télétravail changés : les repérages sont triés de nouveau.
+    // Départ, maximum, exigence de télétravail ou mots exclus changés : les repérages sont triés de nouveau.
     if (
       body.homeAddress !== undefined ||
       body.maxTransitMinutes !== undefined ||
-      body.requireRemote !== undefined
+      body.requireRemote !== undefined ||
+      body.excludedKeywords !== undefined
     ) {
       await this.captures.screen(userId);
     }

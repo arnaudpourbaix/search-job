@@ -134,6 +134,32 @@ l'a lu dans le post).
   repérages sans piste quand le réglage change (le couper remet à trier les offres écartées
   d'office pour cette raison).
 
+## Mots exclus
+
+Dans **Paramètres → Itinéraires et tri des repérages**, **Mots exclus** écarte d'office les
+offres qui **exigent** l'un des mots ou expressions de la liste (« React », « PHP »,
+« alternance »…) : dans l'**intitulé**, la **société** (intermédiaire, client) ou le **texte**.
+
+- Dans le texte, une mention **optionnelle** ne compte pas : la phrase qui contient « un
+  plus », « apprécié », « souhaité », « idéalement », « nice to have », « bonus », « is a
+  plus »… est ignorée. Un titre de ce genre (« Nice to have : », « Bonus ») fait ignorer les
+  lignes qui suivent, jusqu'à une ligne vide ou le titre d'une autre section (« Must have »,
+  « Profil », « Avantages »…).
+- Une techno citée **en exemple** parmi d'autres ne compte pas non plus : « e.g. », « par
+  exemple », « such as », « ou équivalent », « willingness to learn »…
+  - « Must have : Node.js, React, MongoDB » → écartée.
+  - « C'est un plus si tu la maîtrises déjà : Node JS / React / JS » → gardée.
+  - « modern web technologies (e.g., TypeScript, Angular, React) » → gardée.
+- C'est une heuristique : une tournure non prévue peut écarter une offre à tort.
+  **Remettre à trier** la reprend.
+- Comme pour les mots-clés de l'extension, la comparaison ignore la casse et les accents et
+  porte sur des mots entiers : « React » trouve « React.js », pas « ReactJS ».
+- Le repérage passe dans **Écartés** avec la raison « Mot exclu : « React » » ; **Remettre à
+  trier** le reprend. Jamais écartés : les posts **ajoutés avec le bouton** de l'extension.
+- Le tri se fait à l'arrivée, après **Analyser** ou la lecture de la page de l'offre, et sur
+  tous les repérages sans piste quand la liste change (retirer un mot remet à trier les offres
+  qu'il écartait).
+
 ## Création de la piste
 
 - **Post ajouté avec le bouton de l'extension** : la piste est créée aussitôt. Le bouton

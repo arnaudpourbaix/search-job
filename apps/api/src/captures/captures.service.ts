@@ -29,6 +29,8 @@ import { destinationOf, formatMinutes, TransitTimes } from './transit.js';
 import {
   type Extraction,
   extractRules,
+  findRequiredWord,
+  findWord,
   isIncomplete,
   mergeExtraction,
 } from './extraction.js';
@@ -631,7 +633,9 @@ export class CapturesService {
   }
 
   /**
-   * Tri d'office des repérages à trier : un repérage est écarté quand l'offre exclut le
+   * Tri d'office des repérages à trier : un repérage est écarté quand son intitulé,
+   * son intermédiaire, son client ou son texte contient un mot exclu (hors passages
+   * qui le disent optionnel, findRequiredWord), quand l'offre exclut le
    * télétravail (0 jour, si réglé), ou quand son lieu dépasse le temps de trajet maximum
    * (transports en commun depuis l'adresse de départ, sauf full remote). Jamais un post
    * ajouté avec le bouton. Un repérage écarté d'office revient à trier quand plus rien ne
@@ -645,6 +649,7 @@ export class CapturesService {
         homeAddress: true,
         maxTransitMinutes: true,
         requireRemote: true,
+        excludedKeywords: true,
       },
     });
     const posts = await this.prisma.capturedPost.findMany({
@@ -662,6 +667,7 @@ export class CapturesService {
         dismissedAt: true,
         dismissReason: true,
         transitMinutes: true,
+        text: true,
       },
     });
     const home = user.homeAddress;
@@ -686,11 +692,23 @@ export class CapturesService {
         home && place && this.transit.enabled ? minutesOf.get(place) : null;
       // Calcul impossible pour l'instant : on garde le trajet connu.
       const minutes = computed === undefined ? p.transitMinutes : computed;
-      const remoteDays = (p.extraction as Extraction | null)?.remoteDays;
+      const extraction = p.extraction as Extraction | null;
+      const remoteDays = extraction?.remoteDays;
+      const keywords = user.excludedKeywords;
+      const excluded = keywords.length
+        ? (findWord(
+            [extraction?.title, extraction?.intermediary, extraction?.client]
+              .filter(Boolean)
+              .join('\n'),
+            keywords,
+          ) ?? findRequiredWord(p.text, keywords))
+        : null;
 
       let reason: string | null = null;
       if (!p.starred) {
-        if (user.requireRemote && remoteDays === 0) {
+        if (excluded) {
+          reason = `Mot exclu : « ${excluded} »`;
+        } else if (user.requireRemote && remoteDays === 0) {
           reason = 'Pas de télétravail';
         } else if (
           max !== null &&

@@ -18,6 +18,8 @@ export type Me = {
   maxTransitMinutes: number | null
   /** Écarte d'office les repérages dont l'offre exclut le télétravail. */
   requireRemote: boolean
+  /** Mots ou expressions qui écartent d'office un repérage. */
+  excludedKeywords: string[]
 }
 
 export const ME_KEY = ['me'] as const
