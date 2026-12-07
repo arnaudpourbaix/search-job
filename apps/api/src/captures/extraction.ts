@@ -17,6 +17,8 @@ export interface Extraction {
   /** Salaire annuel brut (CDI, CDD), en euros. */
   salaryMin?: number | null;
   salaryMax?: number | null;
+  /** Candidats déjà sur l'offre (« 68 candidats »), lu sur la page LinkedIn. */
+  applicants?: string | null;
   /** Jours de télétravail par semaine (0 à 5), si le post le chiffre. */
   remoteDays: number | null;
   /** Télétravail tel qu'écrit dans le post (« Télétravail partiel »). */

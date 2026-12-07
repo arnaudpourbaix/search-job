@@ -194,9 +194,53 @@ describe('parseLinkedInJobs', () => {
       },
       { title: 'Lead Developer', client: 'Globex', location: 'Lyon' },
     ]);
+    // Badges gardés dans le texte du repérage, une seule fois chacun.
     expect(offers[0].text).toBe(
-      'Tech Lead Angular H/F\nAcme · Paris (Hybride)',
+      'Tech Lead Angular H/F\nAcme · Paris (Hybride)\nCette entreprise recrute activement\nCandidature simplifiée',
     );
+  });
+
+  it('retrouve l’intitulé quand le badge précède la société (texte brut seul)', () => {
+    const offerLines = [
+      'Cette entreprise recrute activement',
+      'QuantumBlack, AI by McKinsey',
+      'Paris',
+      'Voir l’offre d’emploi : https://www.linkedin.com/comm/jobs/view/4500000004/?trk=x',
+    ];
+    const expected = {
+      title: 'Senior Software Engineer',
+      client: 'QuantumBlack, AI by McKinsey',
+      location: 'Paris',
+    };
+    // Intitulé séparé du bloc par une ligne vide…
+    const blank = ['Senior Software Engineer', '', ...offerLines].join('\n');
+    expect(parseLinkedInJobs(blank)[0].extraction).toEqual(expected);
+    // … ou suivi de son lien.
+    const linked = [
+      'Senior Software Engineer https://www.linkedin.com/comm/jobs/view/4500000004/?trk=x',
+      ...offerLines,
+    ].join('\n');
+    const [offer] = parseLinkedInJobs(linked);
+    expect(offer.extraction).toEqual(expected);
+    expect(offer.text).toBe(
+      'Senior Software Engineer\nQuantumBlack, AI by McKinsey · Paris\nCette entreprise recrute activement',
+    );
+  });
+
+  it('garde le nombre de candidats affiché sur la carte', () => {
+    const html =
+      '<td data-test-id="job-card"><a href="https://www.linkedin.com/comm/jobs/view/4500000005/">Senior Software Engineer</a>' +
+      '<p>Cette entreprise recrute activement</p><p>QuantumBlack, AI by McKinsey · Paris</p>' +
+      '<span>Plus de 100 candidats</span></td>';
+    const mail = [
+      'Cette entreprise recrute activement',
+      'QuantumBlack, AI by McKinsey',
+      'Paris',
+      'Voir l’offre d’emploi : https://www.linkedin.com/comm/jobs/view/4500000005/',
+    ].join('\n');
+    const [offer] = parseLinkedInJobs(mail, html);
+    expect(offer.extraction.title).toBe('Senior Software Engineer');
+    expect(offer.text).toContain('Plus de 100 candidats');
   });
 
   it('complète une offre incomplète dans le texte brut avec la carte HTML', () => {

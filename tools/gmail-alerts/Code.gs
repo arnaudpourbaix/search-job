@@ -78,13 +78,35 @@ function lighten(html) {
     .slice(0, 90000);
 }
 
-/** À lancer une fois : importe toutes les heures. */
+/**
+ * Fait lire par l'API la page d'une offre LinkedIn en attente (intitulé, candidats,
+ * description). Lancé chaque minute ; l'API ne lit qu'une page par minute au plus et
+ * répond « idle » quand il n'y a rien à faire.
+ */
+function readJobPages() {
+  const props = PropertiesService.getScriptProperties();
+  const apiUrl = (props.getProperty('API_URL') || '').replace(//+$/, '');
+  const token = props.getProperty('TOKEN');
+  if (!apiUrl || !token) return;
+  const res = UrlFetchApp.fetch(`${apiUrl}/api/captures/pages/next`, {
+    method: 'post',
+    headers: { Authorization: `Bearer ${token}` },
+    muteHttpExceptions: true,
+  });
+  if (res.getResponseCode() >= 300) {
+    console.warn(`Lecture refusée (${res.getResponseCode()}) : ${res.getContentText()}`);
+  }
+}
+
+/** À lancer une fois : importe toutes les heures, fait lire les pages chaque minute. */
 function install() {
+  const handlers = ['importAlerts', 'readJobPages'];
   ScriptApp.getProjectTriggers()
-    .filter((t) => t.getHandlerFunction() === 'importAlerts')
+    .filter((t) => handlers.includes(t.getHandlerFunction()))
     .forEach((t) => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('importAlerts').timeBased().everyHours(1).create();
-  console.log('Import programmé toutes les heures.');
+  ScriptApp.newTrigger('readJobPages').timeBased().everyMinutes(1).create();
+  console.log('Import programmé toutes les heures, lecture des pages chaque minute.');
 }
 
 /** Pour tout réimporter (7 derniers jours) au prochain passage. */

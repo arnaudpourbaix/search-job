@@ -5,6 +5,7 @@
  */
 import type { ContractKind, Extraction } from './extraction.js';
 import { fold } from './extraction.js';
+import { withoutGender } from './linkedin-job-page.js';
 
 /** Offre lue dans un mail, prête à être enregistrée comme repérage. */
 export interface AlertOffer {
@@ -136,12 +137,6 @@ function workplace(mode: string): Pick<Extraction, 'remote' | 'remoteDays'> {
   return { remote: mode, remoteDays: null };
 }
 
-/** « Lead Developer F/H », « (H/F) », « - F/H/X » : mention retirée de l'intitulé. */
-const withoutGender = (title: string) =>
-  title
-    .replace(/\s*[-–]?\s*\(?\b[HFX](?:\s*\/\s*[HFX]){1,2}\b\)?\s*$/i, '')
-    .trim();
-
 /**
  * Lignes que LinkedIn ajoute sous une offre (« Cette entreprise recrute activement »,
  * « Candidature simplifiée », « 3 anciens élèves travaillent ici »…) : ni intitulé,
@@ -182,6 +177,8 @@ interface LinkedInCard {
   company: string | null;
   location: string | null;
   mode: string | null;
+  /** Badges affichés sur la carte (« Cette entreprise recrute activement »). */
+  badges: string[];
 }
 
 /**
@@ -193,10 +190,12 @@ function linkedInCards(html: string): Map<string, LinkedInCard> {
   for (const card of html.split(/data-test-id="job-card"/).slice(1)) {
     const id = card.match(/jobs\/view\/(\d+)/)?.[1];
     if (!id || cards.has(id)) continue;
-    const texts = (re: RegExp) =>
+    const all = (re: RegExp) =>
       [...card.matchAll(re)]
         .map((m) => decodeEntities(m[1]).replace(/\s+/g, ' ').trim())
-        .filter((t) => t && !isBadge(t));
+        .filter(Boolean);
+    const texts = (re: RegExp) => all(re).filter((t) => !isBadge(t));
+    const badges = [...new Set(all(/>([^<>]+)</g).filter((t) => isBadge(t)))];
     const title = texts(/<a\b[^>]*>([^<]+)<\/a>/g)[0] ?? null;
     const line =
       texts(/<p\b[^>]*>([^<]+)<\/p>/g).find((t) => t.includes(' · ')) ?? null;
@@ -210,24 +209,44 @@ function linkedInCards(html: string): Map<string, LinkedInCard> {
       mode = place.match(/\(([^()]+)\)\s*$/)?.[1]?.trim() ?? null;
       location = place.replace(/\s*\([^()]+\)\s*$/, '').trim() || null;
     }
-    cards.set(id, { title, company, location, mode });
+    cards.set(id, { title, company, location, mode, badges });
   }
   return cards;
 }
 
+/** Ligne « Voir l'offre d'emploi : https://…/jobs/view/123… » qui clôt chaque offre. */
+const LINKEDIN_LINK =
+  /^Voir l[’']offre d[’']emploi\s*:\s*https:\/\/www\.linkedin\.com\/(?:comm\/)?jobs\/view\/(\d+)/;
+
 /**
- * Lignes de l'offre dans le texte brut : le bloc qui précède « Voir l'offre d'emploi »,
- * depuis la ligne vide ou le séparateur précédent, sans les badges de LinkedIn.
+ * Lignes de l'offre dans le texte brut, en remontant depuis « Voir l'offre d'emploi » :
+ * intitulé, société et lieu d'un côté, badges de LinkedIn de l'autre, où qu'ils soient.
+ * Un intitulé suivi d'un lien (« Intitulé https://… ») ou séparé du reste par une
+ * ligne vide est retrouvé ; la remontée s'arrête à l'offre précédente.
  */
-function blockBefore(lines: string[], index: number): string[] {
-  const block: string[] = [];
-  for (let i = index - 1; i >= 0; i--) {
+function blockBefore(
+  lines: string[],
+  index: number,
+): { info: string[]; badges: string[] } {
+  const info: string[] = [];
+  const badges: string[] = [];
+  for (let i = index - 1; i >= 0 && info.length < 3; i--) {
     const line = lines[i].trim();
-    if (!line || /^-{3,}$/.test(line) || /https?:\/\//.test(line)) break;
-    block.unshift(line);
+    if (/^-{3,}$/.test(line) || LINKEDIN_LINK.test(line)) break;
+    if (!line) {
+      // Avant toute ligne (espaces sous le bloc) ou quand il ne manque que l'intitulé.
+      if (!info.length && !badges.length) continue;
+      if (info.length === 2) continue;
+      break;
+    }
+    const url = line.search(/https?:\/\//);
+    const text = (url >= 0 ? line.slice(0, url) : line)
+      .replace(/[\s:–-]+$/, '')
+      .trim();
+    if (text) (isBadge(text) ? badges : info).unshift(text);
+    if (url >= 0) break;
   }
-  // L'intitulé est toujours en tête ; les badges viennent après.
-  return block.filter((line, i) => i === 0 || !isBadge(line));
+  return { info, badges };
 }
 
 /**
@@ -235,26 +254,39 @@ function blockBefore(lines: string[], index: number): string[] {
  *   Lead Developer Fullstack – Dominante Front-end - F/H/X
  *   CACD2 - Crédit Agricole Conseil & Développement Digital
  *   Paris
- *   Cette entreprise recrute activement      ← badge éventuel, ignoré
+ *   Cette entreprise recrute activement      ← badge éventuel, gardé à part
  *   Voir l’offre d’emploi : https://www.linkedin.com/comm/jobs/view/4491573374/?…
- * Le HTML, s'il est fourni, donne en plus le mode de travail (« Paris (Hybride) ») et
- * complète une offre dont le texte brut est incomplet.
+ * La carte HTML, si le mail est fourni avec, prime : intitulé et « Société · Lieu
+ * (Hybride) » y sont balisés. Le texte brut sert de repli. Les badges (« recrute
+ * activement », nombre de candidats…) restent dans le texte du repérage.
  */
 export function parseLinkedInJobs(body: string, html = ''): AlertOffer[] {
   const cards = linkedInCards(html);
   const offers = new Map<string, AlertOffer>();
   const lines = body.split(/\r?\n/);
-  const link =
-    /^Voir l[’']offre d[’']emploi\s*:\s*https:\/\/www\.linkedin\.com\/(?:comm\/)?jobs\/view\/(\d+)/;
   for (const [index, line] of lines.entries()) {
-    const id = line.trim().match(link)?.[1];
+    const id = line.trim().match(LINKEDIN_LINK)?.[1];
     if (!id || offers.has(id)) continue;
     const card = cards.get(id);
-    const [blockTitle, blockCompany, blockLocation] = blockBefore(lines, index);
-    const rawTitle = blockTitle ?? card?.title;
-    const company = blockCompany ?? card?.company;
-    const location = blockLocation ?? card?.location;
+    const block = blockBefore(lines, index);
+    // Texte brut : société et lieu sont les deux dernières lignes, l'intitulé la
+    // première s'il y en a trois. La carte HTML, complète, prime.
+    const { info } = block;
+    const fromText = {
+      title: info.length === 3 ? info[0] : null,
+      company: info.length >= 2 ? info.at(-2)! : null,
+      location: info.at(-1) ?? null,
+    };
+    const fromCard = !!(card?.title && card.company && card.location);
+    const rawTitle = fromCard ? card.title : (fromText.title ?? card?.title);
+    const company = fromCard
+      ? card.company
+      : (fromText.company ?? card?.company);
+    const location = fromCard
+      ? card.location
+      : (fromText.location ?? card?.location);
     if (!rawTitle || !company || !location) continue;
+    const badges = [...new Set([...(card?.badges ?? []), ...block.badges])];
     const title = withoutGender(rawTitle);
     const mode = card?.mode;
     offers.set(id, {
@@ -264,6 +296,7 @@ export function parseLinkedInJobs(body: string, html = ''): AlertOffer[] {
       text: [
         rawTitle,
         `${company} · ${location}${mode ? ` (${mode})` : ''}`,
+        ...badges,
       ].join('\n'),
       keywords: [],
       extraction: {

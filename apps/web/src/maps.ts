@@ -22,13 +22,20 @@ export function transitUrl(destination: string, origin: string | null) {
 /** Adresse de départ des itinéraires (paramètres), ou null. */
 export const useHomeAddress = () => useMe().data?.homeAddress ?? null
 
-/** Modifie l'adresse de départ (null : effacée). */
-export function useUpdateHomeAddress() {
+export type Itinerary = Partial<Pick<Me, 'homeAddress' | 'maxTransitMinutes' | 'requireRemote'>>
+
+/**
+ * Modifie l'adresse de départ, le temps de trajet maximum (null : effacés) ou l'exigence
+ * de télétravail ; un champ absent reste inchangé. L'API trie
+ * alors de nouveau les repérages : leur liste est rechargée.
+ */
+export function useUpdateItinerary() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (homeAddress: string | null) =>
-      api.patch<void>('/settings/preferences', { homeAddress }),
-    onSuccess: (_, homeAddress) =>
-      qc.setQueryData<Me | null>(ME_KEY, (me) => me && { ...me, homeAddress }),
+    mutationFn: (itinerary: Itinerary) => api.patch<void>('/settings/preferences', itinerary),
+    onSuccess: (_, itinerary) => {
+      qc.setQueryData<Me | null>(ME_KEY, (me) => me && { ...me, ...itinerary })
+      return qc.invalidateQueries({ queryKey: ['captures'] })
+    },
   })
 }

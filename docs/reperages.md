@@ -44,8 +44,23 @@ expirée, ou une page illisible, garde les seules infos du mail ; la page est re
 
 Les mails d'offres d'emploi de LinkedIn (alertes emploi, « offres similaires ») sont lus de la
 même façon : intitulé (sans « H/F »), société qui recrute, lieu et mode de travail (« Hybride »,
-« Sur site » → 0 jour de télétravail, « À distance » → 5). Ni salaire ni description : LinkedIn
-ne les met pas dans ses mails, et l'API n'ouvre pas les pages LinkedIn.
+« Sur site » → 0 jour de télétravail, « À distance » → 5). Les badges que LinkedIn ajoute
+sous une offre (« Cette entreprise recrute activement », « Candidature simplifiée »…) sont
+ignorés pour la synthèse mais gardés dans le texte du repérage.
+
+Le mail ne donne ni description ni nombre de candidats : l'API lit ensuite la **page publique
+de l'offre** (sans connexion), **une page par minute au plus**, toutes offres confondues, pour
+que le trafic reste celui d'une personne qui consulte des offres. Pendant l'attente, le repérage
+affiche « Lecture de l'offre… ». La page complète la synthèse : intitulé exact, société, lieu,
+contrat, technos, télétravail cité dans la description, et le **nombre de candidats** (« 68
+candidats », « Plus de 100 candidats »), affiché dans la synthèse ; la description s'ajoute au
+texte du post. Une offre reçue à nouveau par mail est relue, pour mettre à jour ce nombre.
+
+- La lecture est lancée chaque minute par le script Gmail (fonction `readJobPages`, installée
+  par `install`) et, quand l'API tourne, par son propre cron ; un appel trop tôt ne fait rien.
+- Si LinkedIn refuse (code 429, page de connexion…), toute lecture est suspendue 30 min, puis
+  1 h, puis 1 h 30 ; au troisième refus, l'offre est abandonnée (« Page de l'offre non lue ») et
+  garde les infos du mail. Une offre disparue est abandonnée tout de suite.
 
 Pour une offre d'emploi, la société est l'**employeur** (entreprise de la piste), pas un
 intermédiaire : **Créer la piste** fonctionne donc directement.
@@ -66,6 +81,44 @@ Quand l'intitulé, le lieu, le TJM ou la société manquent, **Claude** complèt
 le bouton, à la demande (bouton **Analyser**) pour les autres. Ses valeurs sont contrôlées
 (TJM entre 150 et 3 000 €, télétravail de 0 à 5 jours…) et ne remplacent celles des règles
 que s'il a trouvé quelque chose.
+
+## Tri par temps de trajet
+
+Dans **Paramètres → Itinéraires et tri des repérages**, le **trajet maximum** (en minutes) écarte d'office les offres
+trop loin. Pour chaque lieu d'offre, l'API calcule le temps de trajet en **transports en
+commun** depuis l'**adresse de départ**, un matin de semaine à 8 h 15 (API Google Routes, le
+même calcul que le lien d'itinéraire de Google Maps). Chaque couple adresse de départ / lieu
+n'est calculé qu'une fois, puis gardé en base.
+
+- Le temps de trajet s'affiche dans la synthèse du repérage (🚆 « 1 h 10 »).
+- Au-delà du maximum, le repérage passe dans **Écartés**, avec sa raison (« Trajet de 2 h 00
+  (maximum 1 h 00) ») ; **Remettre à trier** le reprend comme d'habitude.
+- Jamais écartés : les offres **full remote** (5 jours de télétravail), les posts **ajoutés
+  avec le bouton** de l'extension, et les offres sans lieu ou au lieu trop vague (« France »,
+  « Île-de-France », « Remote »…) ou sans itinéraire trouvé.
+- Le tri se fait à l'arrivée du repérage, après **Analyser** (le lieu a pu changer), et sur
+  tous les repérages sans piste quand l'adresse ou le maximum changent : un repérage écarté
+  d'office revient à trier s'il ne dépasse plus. Un repérage écarté **à la main** n'est
+  jamais repris.
+
+Le calcul demande une clé d'API Google Maps avec l'API **Routes** activée
+(`GOOGLE_MAPS_API_KEY` dans `apps/api/.env`, et sur Vercel). Sans clé, rien n'est trié et les
+paramètres le signalent.
+
+## Offres sans télétravail
+
+Dans **Paramètres → Itinéraires et tri des repérages**, **Écarter les offres sans télétravail**
+écarte d'office les offres qui excluent le télétravail : 0 jour par semaine dans la synthèse
+(« 100 % présentiel », « sur site », « pas de télétravail », « sans télétravail », ou Claude
+l'a lu dans le post).
+
+- Le repérage passe dans **Écartés** avec la raison « Pas de télétravail » ; **Remettre à
+  trier** le reprend.
+- Gardées : les offres où le télétravail n'est **pas précisé**, et les posts **ajoutés avec le
+  bouton** de l'extension.
+- Comme pour le trajet, le tri se fait à l'arrivée, après **Analyser**, et sur tous les
+  repérages sans piste quand le réglage change (le couper remet à trier les offres écartées
+  d'office pour cette raison).
 
 ## Création de la piste
 
@@ -92,7 +145,7 @@ piste** ouvre le formulaire prérempli.
 | **À trier** | Ni écartés ni transformés en piste. Les posts marqués d'une étoile d'abord. Le nombre s'affiche aussi dans le menu. |
 | **Ajoutés** | Les posts à trier ajoutés avec le bouton de l'extension (piste non créée). |
 | **En piste** | Posts dont une piste a été créée, avec le lien vers la piste. |
-| **Écartés** | Posts écartés : on peut les remettre à trier ou les supprimer. |
+| **Écartés** | Posts écartés : on peut les remettre à trier ou les supprimer, un par un ou tous d'un coup (**Tout supprimer**). Un post supprimé puis revu (fil LinkedIn, alerte) revient dans « À trier ». |
 
 ## Jetons d'accès
 

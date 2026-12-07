@@ -36,10 +36,16 @@ model User {
   silenceDays Int       @default(30)
   /// Adresse de départ des itinéraires vers le lieu d'une piste (domicile…).
   homeAddress String?
+  /// Temps de trajet maximum (minutes, transports en commun) depuis homeAddress : un
+  /// repérage plus loin est écarté d'office. Null : aucun tri.
+  maxTransitMinutes Int?
+  /// Écarte d'office les repérages dont l'offre exclut le télétravail (0 jour par semaine).
+  requireRemote Boolean @default(false)
 
   sessions      Session[]
   apiTokens     ApiToken[]
   capturedPosts CapturedPost[]
+  transitTimes  TransitTime[]
   campaigns     Campaign[]
   opportunities Opportunity[]
   companies     Company[]
@@ -419,6 +425,17 @@ model CapturedPost {
   firstSeenAt DateTime  @default(now())
   lastSeenAt  DateTime  @default(now())
   dismissedAt DateTime?
+  /// Raison d'un écart automatique (« Trajet : 1 h 40 ») ; null si écarté à la main.
+  dismissReason String?
+  /// Trajet en transports en commun depuis l'adresse de départ, en minutes (null : inconnu).
+  transitMinutes Int?
+  /// Lecture de la page de l'offre (offres d'emploi LinkedIn) : « pending » (en file),
+  /// « done » (lue), « failed » (offre disparue ou refus répétés de LinkedIn).
+  pageStatus     String?
+  /// Dernière tentative de lecture. Dans le futur : LinkedIn a refusé, toute lecture
+  /// attend jusque-là.
+  pageCheckedAt  DateTime?
+  pageAttempts   Int       @default(0)
 
   /// Piste créée à partir du post.
   opportunityId Int?
@@ -430,4 +447,20 @@ model CapturedPost {
   @@unique([userId, source, externalId])
   @@index([userId, lastSeenAt])
   @@index([opportunityId])
+}
+
+/// Temps de trajet en transports en commun déjà calculés (API Google Routes), pour ne
+/// demander qu'une fois chaque couple adresse de départ / lieu.
+model TransitTime {
+  id          Int      @id @default(autoincrement())
+  origin      String
+  destination String
+  /// Null : aucun itinéraire trouvé.
+  minutes     Int?
+  computedAt  DateTime @default(now())
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, origin, destination])
 }

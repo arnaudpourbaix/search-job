@@ -8,7 +8,13 @@ import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { AiExtractor } from '../src/captures/ai-extractor.js';
 import { FreeWorkPages } from '../src/captures/free-work-page.js';
+import {
+  type LinkedInPageResult,
+  LinkedInJobPages,
+} from '../src/captures/linkedin-job-page.js';
+import { TransitTimes } from '../src/captures/transit.js';
 import { PrismaExceptionFilter } from '../src/common/prisma-exception.filter.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
 import { type Http, signIn } from './auth.js';
 import { companyIdOf } from './company-id.js';
 
@@ -21,6 +27,8 @@ type Capture = {
   keywords: string[];
   starred: boolean;
   dismissedAt: string | null;
+  dismissReason: string | null;
+  transitMinutes: number | null;
   opportunity: { id: number; title: string | null } | null;
 };
 
@@ -38,6 +46,9 @@ const post = (extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
+/** Minutes de trajet simulées, par lieu. */
+const TRANSIT: Record<string, number> = { Lyon: 120, Courbevoie: 30 };
+
 describe('Captures (e2e)', () => {
   let app: INestApplication<App>;
   let http: Http;
@@ -47,6 +58,9 @@ describe('Captures (e2e)', () => {
     string,
     { extraction: Record<string, unknown>; description: string }
   >();
+  /** Pages LinkedIn renvoyées par le faux lecteur, par identifiant d'offre. */
+  const jobPages = new Map<string, LinkedInPageResult>();
+  let prisma: PrismaService;
 
   /** Requête de l'extension : jeton, origine chrome-extension://, sans cookie. */
   const extension = (
@@ -78,6 +92,19 @@ describe('Captures (e2e)', () => {
       .useValue({
         fetch: (url: string) => Promise.resolve(pages.get(url) ?? null),
       })
+      // Pages LinkedIn simulées : pas d'appel à LinkedIn.
+      .overrideProvider(LinkedInJobPages)
+      .useValue({
+        fetch: (id: string) =>
+          Promise.resolve(jobPages.get(id) ?? { status: 'gone' }),
+      })
+      // Temps de trajet simulés : pas d'appel à Google.
+      .overrideProvider(TransitTimes)
+      .useValue({
+        enabled: true,
+        minutes: (_: number, _origin: string, destination: string) =>
+          Promise.resolve(TRANSIT[destination] ?? null),
+      })
       .compile();
     app = moduleRef.createNestApplication();
     app.useGlobalFilters(
@@ -87,6 +114,7 @@ describe('Captures (e2e)', () => {
       new ValidationPipe({ whitelist: true, transform: true }),
     );
     await app.init();
+    prisma = app.get(PrismaService);
     http = await signIn(app, 'captures');
     await http().post('/campaigns').send({ name: 'Campagne de test' });
     const created = await http()
@@ -540,6 +568,100 @@ TJM : 600-700 €
     });
   });
 
+  describe('pages des offres LinkedIn', () => {
+    const ID = '4491573374';
+    const page: LinkedInPageResult = {
+      status: 'ok',
+      page: {
+        extraction: {
+          title: 'Lead Developer Fullstack',
+          client: 'CACD2',
+          location: 'Paris',
+          contractType: 'CDI',
+          techs: ['Angular'],
+        },
+        applicants: '68 candidats',
+        posted: 'il y a 2 semaines',
+        description: 'Au sein de la squad…',
+      },
+    };
+    const offer = async () =>
+      prisma.capturedPost.findFirstOrThrow({
+        where: { externalId: `job:${ID}` },
+      });
+    /** Seule l'offre testée en attente, dernière lecture il y a `ago` ms. */
+    const onlyPending = async (ago = 120_000) => {
+      await prisma.capturedPost.updateMany({
+        data: { pageStatus: null, pageCheckedAt: null },
+      });
+      await prisma.capturedPost.updateMany({
+        where: { externalId: `job:${ID}` },
+        data: {
+          pageStatus: 'pending',
+          pageAttempts: 0,
+          pageCheckedAt: new Date(Date.now() - ago),
+        },
+      });
+    };
+    const readNext = async () =>
+      (
+        (await extension('post', '/captures/pages/next').expect(200)).body as {
+          status: string;
+        }
+      ).status;
+
+    it('met en file les offres LinkedIn reçues par mail', async () => {
+      expect((await offer()).pageStatus).toBe('pending');
+    });
+
+    it('lit la page : intitulé, société, candidats et description', async () => {
+      await onlyPending();
+      jobPages.set(ID, page);
+      expect(await readNext()).toBe('done');
+      const o = await offer();
+      expect(o.pageStatus).toBe('done');
+      expect(o.extraction).toMatchObject({
+        title: 'Lead Developer Fullstack',
+        client: 'CACD2',
+        contractType: 'CDI',
+        applicants: '68 candidats',
+      });
+      expect(o.text).toContain('68 candidats · Publiée il y a 2 semaines');
+      expect(o.text).toContain('Au sein de la squad…');
+
+      // Relue (nouveau mail) : le texte de la page n'est pas répété.
+      await onlyPending();
+      expect(await readNext()).toBe('done');
+      expect((await offer()).text.match(/Page de l’offre/g)).toHaveLength(1);
+    });
+
+    it('attend une minute entre deux lectures', async () => {
+      await onlyPending(10_000);
+      expect(await readNext()).toBe('idle');
+      expect((await offer()).pageStatus).toBe('pending');
+    });
+
+    it('suspend la lecture après un refus, puis abandonne au troisième', async () => {
+      await onlyPending();
+      jobPages.set(ID, { status: 'blocked', reason: 'HTTP 429' });
+      expect(await readNext()).toBe('blocked');
+      const o = await offer();
+      expect(o.pageStatus).toBe('pending');
+      expect(o.pageCheckedAt!.getTime()).toBeGreaterThan(Date.now() + 60_000);
+      expect(await readNext()).toBe('idle');
+
+      await prisma.capturedPost.updateMany({
+        where: { externalId: `job:${ID}` },
+        data: {
+          pageAttempts: 2,
+          pageCheckedAt: new Date(Date.now() - 120_000),
+        },
+      });
+      expect(await readNext()).toBe('blocked');
+      expect((await offer()).pageStatus).toBe('failed');
+    });
+  });
+
   describe('rattachement à une piste', () => {
     it('rattache un repérage à une piste de l’utilisateur', async () => {
       const p = post();
@@ -603,6 +725,162 @@ TJM : 600-700 €
       const id = (await list()).find((c) => c.externalId === p.externalId)!.id;
       await http().delete(`/captures/${id}`).expect(204);
       await http().delete(`/captures/${id}`).expect(404);
+    });
+  });
+
+  describe('tri automatique', () => {
+    const settings = (body: Record<string, unknown>) =>
+      http().patch('/settings/preferences').send(body);
+    const located = (place: string, extra: Record<string, unknown> = {}) =>
+      post({
+        text: `Mission freelance Tech Lead Angular, TJM 600 €\nLieu : ${place}`,
+        ...extra,
+      });
+    const find = async (externalId: string) =>
+      (await http().get('/captures?status=inbox').expect(200)).body
+        .concat(
+          (await http().get('/captures?status=dismissed').expect(200)).body,
+        )
+        .find((c: Capture) => c.externalId === externalId) as Capture;
+
+    it('écarte les repérages trop loin et les remet à trier si le maximum change', async () => {
+      await settings({ maxTransitMinutes: 5 }).expect(400);
+      await settings({ maxTransitMinutes: 601 }).expect(400);
+      try {
+        await settings({
+          homeAddress: 'Toulouse',
+          maxTransitMinutes: 60,
+        }).expect(204);
+        const far = located('Lyon');
+        const near = located('Courbevoie');
+        const remote = located('Lyon', {
+          text: 'Mission freelance Angular, TJM 600 €\nLieu : Lyon\nFull remote',
+        });
+        await extension('post', '/captures')
+          .send({ posts: [far, near, remote] })
+          .expect(200);
+
+        expect(await find(far.externalId)).toMatchObject({
+          transitMinutes: 120,
+          dismissReason: 'Trajet de 2 h 00 (maximum 1 h 00)',
+        });
+        expect((await find(far.externalId)).dismissedAt).not.toBeNull();
+        expect(await find(near.externalId)).toMatchObject({
+          transitMinutes: 30,
+          dismissedAt: null,
+        });
+        // Full remote : la distance ne compte pas.
+        expect(await find(remote.externalId)).toMatchObject({
+          transitMinutes: 120,
+          dismissedAt: null,
+        });
+
+        // Écarté à la main : reste écarté quel que soit le maximum.
+        const nearId = (await find(near.externalId)).id;
+        await http()
+          .patch(`/captures/${nearId}`)
+          .send({ dismissed: true })
+          .expect(204);
+
+        await settings({ maxTransitMinutes: 180 }).expect(204);
+        expect(await find(far.externalId)).toMatchObject({
+          dismissedAt: null,
+          dismissReason: null,
+        });
+        expect((await find(near.externalId)).dismissedAt).not.toBeNull();
+
+        // Sans maximum : plus aucun tri, le trajet reste affiché.
+        await settings({ maxTransitMinutes: 60 }).expect(204);
+        expect((await find(far.externalId)).dismissedAt).not.toBeNull();
+        await settings({ maxTransitMinutes: null }).expect(204);
+        expect(await find(far.externalId)).toMatchObject({
+          dismissedAt: null,
+          transitMinutes: 120,
+        });
+      } finally {
+        await settings({ homeAddress: null, maxTransitMinutes: null }).expect(
+          204,
+        );
+      }
+    });
+
+    it('écarte les offres sans télétravail si réglé', async () => {
+      await settings({ requireRemote: 'oui' }).expect(400);
+      const onSite = post({
+        text: 'Mission freelance Angular, TJM 600 €\nLieu : Paris\n100% présentiel',
+      });
+      const hybrid = post({
+        text: 'Mission freelance Angular, TJM 600 €\nLieu : Paris\n2 jours de télétravail',
+      });
+      const unknown = post({
+        text: 'Mission freelance Angular, TJM 600 €\nLieu : Paris',
+      });
+      const starred = post({
+        text: 'Mission freelance Angular, TJM 600 €\nPas de télétravail',
+        starred: true,
+      });
+      try {
+        await extension('post', '/captures')
+          .send({ posts: [onSite, hybrid, unknown] })
+          .expect(200);
+        // Réglage coupé par défaut : rien n'est écarté.
+        expect((await find(onSite.externalId)).dismissedAt).toBeNull();
+
+        await settings({ requireRemote: true }).expect(204);
+        expect(await find(onSite.externalId)).toMatchObject({
+          dismissReason: 'Pas de télétravail',
+        });
+        expect((await find(onSite.externalId)).dismissedAt).not.toBeNull();
+        expect((await find(hybrid.externalId)).dismissedAt).toBeNull();
+        // Télétravail non précisé : gardé.
+        expect((await find(unknown.externalId)).dismissedAt).toBeNull();
+
+        // À l'arrivée aussi, sauf ajouté avec le bouton (devient une piste).
+        const late = post({
+          text: 'Mission freelance Angular\nSans télétravail',
+        });
+        await extension('post', '/captures')
+          .send({ posts: [late, starred] })
+          .expect(200);
+        expect(await find(late.externalId)).toMatchObject({
+          dismissReason: 'Pas de télétravail',
+        });
+        const dismissed = (
+          await http().get('/captures?status=dismissed').expect(200)
+        ).body as Capture[];
+        expect(dismissed.some((c) => c.externalId === starred.externalId)).toBe(
+          false,
+        );
+
+        await settings({ requireRemote: false }).expect(204);
+        expect(await find(onSite.externalId)).toMatchObject({
+          dismissedAt: null,
+          dismissReason: null,
+        });
+      } finally {
+        await settings({ requireRemote: false }).expect(204);
+      }
+    });
+
+    it("n'écarte pas un post ajouté avec le bouton", async () => {
+      try {
+        await settings({
+          homeAddress: 'Toulouse',
+          maxTransitMinutes: 60,
+        }).expect(204);
+        const far = located('Lyon', { starred: true });
+        await extension('post', '/captures')
+          .send({ posts: [far] })
+          .expect(200);
+        const list = (
+          await http().get('/captures?status=dismissed').expect(200)
+        ).body as Capture[];
+        expect(list.some((c) => c.externalId === far.externalId)).toBe(false);
+      } finally {
+        await settings({ homeAddress: null, maxTransitMinutes: null }).expect(
+          204,
+        );
+      }
     });
   });
 });

@@ -17,6 +17,10 @@ export type AuthUser = {
   silenceDays: number;
   /** Adresse de départ des itinéraires (null : non renseignée). */
   homeAddress: string | null;
+  /** Temps de trajet maximum des repérages, en minutes (null : aucun tri). */
+  maxTransitMinutes: number | null;
+  /** Écarte d'office les repérages sans télétravail. */
+  requireRemote: boolean;
 };
 
 export type AuthedRequest = Request & { user?: AuthUser };

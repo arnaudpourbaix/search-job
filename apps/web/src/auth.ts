@@ -14,6 +14,10 @@ export type Me = {
   silenceDays: number
   /** Adresse de départ des itinéraires (null : non renseignée). */
   homeAddress: string | null
+  /** Temps de trajet maximum des repérages, en minutes (null : aucun tri). */
+  maxTransitMinutes: number | null
+  /** Écarte d'office les repérages dont l'offre exclut le télétravail. */
+  requireRemote: boolean
 }
 
 export const ME_KEY = ['me'] as const

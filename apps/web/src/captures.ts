@@ -24,6 +24,8 @@ export type Extraction = {
   contactEmail: string | null
   contactPhone: string | null
   contactLinkedin: string | null
+  /** Candidats déjà sur l'offre (« 68 candidats »), lu sur la page LinkedIn. */
+  applicants?: string | null
 }
 
 /** Post repéré par l'extension navigateur (mission publiée dans le fil LinkedIn…). */
@@ -47,6 +49,12 @@ export type Capture = {
   extractedBy: string | null
   /** Pourquoi la piste n'a pas pu être créée automatiquement. */
   promoteError: string | null
+  /** Raison d'un écart automatique (trajet, pas de télétravail) ; null si écarté à la main. */
+  dismissReason: string | null
+  /** Trajet en transports en commun depuis l'adresse de départ, en minutes. */
+  transitMinutes: number | null
+  /** Lecture de la page de l'offre LinkedIn : « pending » (en file), « done », « failed ». */
+  pageStatus: 'pending' | 'done' | 'failed' | null
   opportunity: { id: number; title: string | null } | null
 }
 
@@ -64,6 +72,9 @@ export const useCaptures = (status: CaptureStatus) =>
   useQuery({
     queryKey: [...CAPTURES_KEY, status],
     queryFn: () => api.get<Capture[]>(`/captures?status=${status}`),
+    // Pages d'offres en cours de lecture (une par minute) : la liste se met à jour seule.
+    refetchInterval: (query) =>
+      query.state.data?.some((c) => c.pageStatus === 'pending') ? 30_000 : false,
   })
 
 /** Repérages à traiter (pastille du menu). */
@@ -71,7 +82,9 @@ export const useCaptureCounts = () =>
   useQuery({
     queryKey: [...CAPTURES_KEY, 'counts'],
     queryFn: () =>
-      api.get<{ inbox: number; starred: number; ai: boolean }>('/captures/counts'),
+      api.get<{ inbox: number; starred: number; ai: boolean; transit: boolean }>(
+        '/captures/counts',
+      ),
     // Les posts arrivent de l'extension, pas de cet onglet : on regarde régulièrement.
     refetchInterval: 60_000,
   })
@@ -87,6 +100,11 @@ export function useCaptureMutations() {
     }),
     remove: useMutation({
       mutationFn: (id: number) => api.delete(`/captures/${id}`),
+      onSuccess: refresh,
+    }),
+    /** Supprime tous les repérages écartés. */
+    removeDismissed: useMutation({
+      mutationFn: () => api.delete<{ deleted: number }>('/captures/dismissed'),
       onSuccess: refresh,
     }),
     /** Refait l'extraction, complétée par Claude. */
@@ -121,7 +139,10 @@ export type ApiToken = {
 const TOKENS_KEY = ['settings', 'api-tokens']
 
 export const useApiTokens = () =>
-  useQuery({ queryKey: TOKENS_KEY, queryFn: () => api.get<ApiToken[]>('/settings/api-tokens') })
+  useQuery({
+    queryKey: TOKENS_KEY,
+    queryFn: () => api.get<ApiToken[]>('/settings/api-tokens'),
+  })
 
 export function useApiTokenMutations() {
   const qc = useQueryClient()
@@ -130,7 +151,9 @@ export function useApiTokenMutations() {
     /** Renvoie le jeton en clair : il n'est lisible qu'à ce moment. */
     create: useMutation({
       mutationFn: (label: string) =>
-        api.post<ApiToken & { token: string }>('/settings/api-tokens', { label }),
+        api.post<ApiToken & { token: string }>('/settings/api-tokens', {
+          label,
+        }),
       onSuccess: refresh,
     }),
     revoke: useMutation({

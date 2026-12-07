@@ -6,6 +6,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import type { Prisma } from '../generated/prisma/client.js';
 import { assertOpportunity } from '../common/ownership.js';
 import { OpportunitiesService } from '../opportunities/opportunities.service.js';
@@ -19,12 +20,22 @@ import type {
 } from './captures.dto.js';
 import { parseAlertEmail } from './email-alerts.js';
 import { FreeWorkPages } from './free-work-page.js';
+import { LinkedInJobPages } from './linkedin-job-page.js';
+import { destinationOf, formatMinutes, TransitTimes } from './transit.js';
 import {
   type Extraction,
   extractRules,
   isIncomplete,
   mergeExtraction,
 } from './extraction.js';
+
+/** Une page d'offre LinkedIn par minute au plus. */
+const PAGE_INTERVAL = 60_000;
+/** Pause après un refus de LinkedIn, multipliée par le nombre de refus. */
+const PAGE_BACKOFF = 30 * 60_000;
+const PAGE_MAX_ATTEMPTS = 3;
+/** Sépare le texte du mail de celui lu sur la page de l'offre. */
+const PAGE_TEXT_MARK = '\n\n— Page de l’offre —';
 
 /** Repérages affichés au plus (les plus récents). */
 const LIST_LIMIT = 200;
@@ -110,6 +121,8 @@ export class CapturesService {
     private readonly opportunities: OpportunitiesService,
     private readonly ai: AiExtractor,
     private readonly pages: FreeWorkPages,
+    private readonly transit: TransitTimes,
+    private readonly jobPages: LinkedInJobPages,
   ) {}
 
   /**
@@ -125,6 +138,8 @@ export class CapturesService {
     const knownTags = await this.tagNames(userId);
     let created = 0;
     const toPromote: { id: number; externalId: string }[] = [];
+    /** Repérages nouveaux ou dont l'extraction a changé : tri à refaire. */
+    const toScreen: number[] = [];
 
     await this.prisma.$transaction(async (tx) => {
       for (const post of posts) {
@@ -175,7 +190,9 @@ export class CapturesService {
               ...extract,
               lastSeenAt: now,
               // Jamais « dé-marqué » par un simple passage au défilement.
-              ...(post.starred ? { starred: true, dismissedAt: null } : {}),
+              ...(post.starred
+                ? { starred: true, dismissedAt: null, dismissReason: null }
+                : {}),
             },
           });
         } else {
@@ -192,11 +209,16 @@ export class CapturesService {
           }));
           created++;
         }
+        if (!existing || extract.extraction) toScreen.push(id);
         if (post.starred && !existing?.opportunityId) {
           toPromote.push({ id, externalId: post.externalId });
         }
       }
     });
+
+    if (toScreen.length) {
+      await this.screen(userId, { id: { in: toScreen } });
+    }
 
     const promoted: PromoteResult[] = [];
     for (const { id, externalId } of toPromote) {
@@ -273,7 +295,134 @@ export class CapturesService {
         extraction: o.extraction,
       })),
     );
+
+    // Offres d'emploi LinkedIn : leur page sera lue (une par minute), même déjà lue, pour
+    // remettre à jour le nombre de candidats.
+    const jobs = offers
+      .filter((o) => o.source === 'LinkedIn' && o.externalId.startsWith('job:'))
+      .map((o) => o.externalId);
+    if (jobs.length) {
+      await this.prisma.capturedPost.updateMany({
+        where: { userId, source: 'LinkedIn', externalId: { in: jobs } },
+        data: { pageStatus: 'pending', pageAttempts: 0 },
+      });
+    }
     return { offers: offers.length, created, updated };
+  }
+
+  /**
+   * Lit la page d'une offre LinkedIn en attente : une page par minute au plus, toutes
+   * offres et tous utilisateurs confondus (même adresse IP). Appelé chaque minute par le
+   * script Gmail et par le cron de l'API ; un appel trop tôt ne fait rien. Un refus de
+   * LinkedIn suspend toute lecture (30 min, puis 1 h, puis 1 h 30) ; au troisième, l'offre
+   * est abandonnée et garde les infos du mail.
+   */
+  async readNextPage(): Promise<{ id: number; status: string } | null> {
+    const now = new Date();
+    const next = await this.prisma.$transaction(async (tx) => {
+      // Un seul lecteur à la fois, même si le script et le cron tombent ensemble.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(7314001)`;
+      const { _max } = await tx.capturedPost.aggregate({
+        _max: { pageCheckedAt: true },
+      });
+      const last = _max.pageCheckedAt;
+      if (last && now.getTime() - last.getTime() < PAGE_INTERVAL) return null;
+      const post = await tx.capturedPost.findFirst({
+        where: { pageStatus: 'pending' },
+        // Les offres les plus récentes d'abord.
+        orderBy: { firstSeenAt: 'desc' },
+        select: {
+          id: true,
+          userId: true,
+          externalId: true,
+          text: true,
+          extraction: true,
+          pageAttempts: true,
+        },
+      });
+      if (!post) return null;
+      await tx.capturedPost.update({
+        where: { id: post.id },
+        data: { pageCheckedAt: now, pageAttempts: { increment: 1 } },
+      });
+      return post;
+    });
+    if (!next) return null;
+
+    const id = next.externalId.replace(/^job:/, '');
+    const result = await this.jobPages.fetch(id);
+    if (result.status === 'gone') {
+      await this.prisma.capturedPost.update({
+        where: { id: next.id },
+        data: { pageStatus: 'failed' },
+      });
+      return { id: next.id, status: 'gone' };
+    }
+    if (result.status === 'blocked') {
+      const attempts = next.pageAttempts + 1;
+      this.logger.warn(
+        `Page LinkedIn ${id} refusée (${result.reason}), tentative ${attempts}`,
+      );
+      await this.prisma.capturedPost.update({
+        where: { id: next.id },
+        data:
+          attempts >= PAGE_MAX_ATTEMPTS
+            ? { pageStatus: 'failed' }
+            : // Date future : aucune lecture avant (voir l'intervalle ci-dessus).
+              {
+                pageCheckedAt: new Date(
+                  now.getTime() + attempts * PAGE_BACKOFF,
+                ),
+              },
+      });
+      return { id: next.id, status: 'blocked' };
+    }
+
+    const { page } = result;
+    const previous = (next.extraction ?? {}) as Partial<Extraction>;
+    // La page prime sur le mail pour l'intitulé, la société et le lieu ; elle complète le reste.
+    const extraction = {
+      ...completeWith(previous, page.extraction),
+      title: page.extraction.title ?? previous.title ?? null,
+      client: page.extraction.client ?? previous.client ?? null,
+      location: page.extraction.location ?? previous.location ?? null,
+      applicants: page.applicants,
+    };
+    // Texte du mail (avant toute lecture précédente), puis ce que dit la page.
+    const mailText = next.text.split(PAGE_TEXT_MARK)[0].trimEnd();
+    const text = [
+      mailText,
+      PAGE_TEXT_MARK.trim(),
+      [page.applicants, page.posted && `Publiée ${page.posted}`]
+        .filter(Boolean)
+        .join(' · '),
+      page.description,
+    ]
+      .filter(Boolean)
+      .join('\n\n')
+      .slice(0, 6000);
+    await this.prisma.capturedPost.update({
+      where: { id: next.id },
+      data: {
+        extraction: extraction as Prisma.InputJsonValue,
+        text,
+        pageStatus: 'done',
+        pageAttempts: 0,
+      },
+    });
+    // Lieu ou télétravail connus maintenant : le tri d'office peut changer.
+    await this.screen(next.userId, { id: next.id });
+    return { id: next.id, status: 'done' };
+  }
+
+  /** Lecture des pages en attente, si l'API tourne (en local, ou instance Vercel active). */
+  @Cron(CronExpression.EVERY_MINUTE)
+  async readPagesOnSchedule() {
+    try {
+      await this.readNextPage();
+    } catch (e) {
+      this.logger.error('Lecture de page LinkedIn impossible', e as Error);
+    }
   }
 
   list(userId: number, status: CaptureStatus = 'inbox') {
@@ -295,13 +444,19 @@ export class CapturesService {
         where: { userId, ...statusFilter.starred },
       }),
     ]);
-    return { inbox, starred, ai: this.ai.enabled };
+    return {
+      inbox,
+      starred,
+      ai: this.ai.enabled,
+      transit: this.transit.enabled,
+    };
   }
 
   /** Refait l'extraction du post, complétée par Claude s'il est configuré. */
   async extract(userId: number, id: number) {
     const capture = await this.find(userId, id);
     await this.analyse(userId, capture, true);
+    await this.screen(userId, { id });
     return this.prisma.capturedPost.findUniqueOrThrow({
       where: { id },
       include: { opportunity: { select: { id: true, title: true } } },
@@ -392,8 +547,97 @@ export class CapturesService {
             : dto.dismissed
               ? new Date()
               : null,
+        // Écarté ou remis à trier à la main : ce n'est plus un écart automatique.
+        dismissReason: dto.dismissed === undefined ? undefined : null,
       },
     });
+  }
+
+  /**
+   * Tri d'office des repérages à trier : un repérage est écarté quand l'offre exclut le
+   * télétravail (0 jour, si réglé), ou quand son lieu dépasse le temps de trajet maximum
+   * (transports en commun depuis l'adresse de départ, sauf full remote). Jamais un post
+   * ajouté avec le bouton. Un repérage écarté d'office revient à trier quand plus rien ne
+   * l'écarte (réglage changé, nouvelle analyse). Sans `where` : tous les repérages sans
+   * piste, après un changement des paramètres.
+   */
+  async screen(userId: number, where: Prisma.CapturedPostWhereInput = {}) {
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: {
+        homeAddress: true,
+        maxTransitMinutes: true,
+        requireRemote: true,
+      },
+    });
+    const posts = await this.prisma.capturedPost.findMany({
+      where: {
+        ...where,
+        userId,
+        opportunityId: null,
+        // Écartés à la main : on n'y touche pas.
+        OR: [{ dismissedAt: null }, { dismissReason: { not: null } }],
+      },
+      select: {
+        id: true,
+        extraction: true,
+        starred: true,
+        dismissedAt: true,
+        dismissReason: true,
+        transitMinutes: true,
+      },
+    });
+    const home = user.homeAddress;
+    const destination = (p: (typeof posts)[number]) =>
+      destinationOf((p.extraction as Extraction | null)?.location);
+
+    // Un calcul par lieu, quelques-uns à la fois (ils sont gardés en base).
+    const places = [
+      ...new Set(posts.map(destination).filter((d): d is string => !!d)),
+    ];
+    const minutesOf = new Map<string, number | null | undefined>();
+    if (home && this.transit.enabled) {
+      await mapLimit(places, 4, async (place) => {
+        minutesOf.set(place, await this.transit.minutes(userId, home, place));
+      });
+    }
+
+    const max = user.maxTransitMinutes;
+    for (const p of posts) {
+      const place = destination(p);
+      const computed =
+        home && place && this.transit.enabled ? minutesOf.get(place) : null;
+      // Calcul impossible pour l'instant : on garde le trajet connu.
+      const minutes = computed === undefined ? p.transitMinutes : computed;
+      const remoteDays = (p.extraction as Extraction | null)?.remoteDays;
+
+      let reason: string | null = null;
+      if (!p.starred) {
+        if (user.requireRemote && remoteDays === 0) {
+          reason = 'Pas de télétravail';
+        } else if (
+          max !== null &&
+          minutes !== null &&
+          minutes > max &&
+          remoteDays !== 5
+        ) {
+          reason = `Trajet de ${formatMinutes(minutes)} (maximum ${formatMinutes(max)})`;
+        }
+      }
+
+      const data: Prisma.CapturedPostUpdateInput = {};
+      if (minutes !== p.transitMinutes) data.transitMinutes = minutes;
+      if (reason) {
+        if (!p.dismissedAt) data.dismissedAt = new Date();
+        if (p.dismissReason !== reason) data.dismissReason = reason;
+      } else if (p.dismissReason) {
+        data.dismissedAt = null;
+        data.dismissReason = null;
+      }
+      if (Object.keys(data).length) {
+        await this.prisma.capturedPost.update({ where: { id: p.id }, data });
+      }
+    }
   }
 
   async remove(userId: number, id: number) {
@@ -401,6 +645,17 @@ export class CapturesService {
       where: { id, userId },
     });
     if (!count) throw new NotFoundException(`Repérage ${id} introuvable`);
+  }
+
+  /**
+   * Supprime tous les repérages écartés. Un post revu ensuite (fil LinkedIn, alerte)
+   * redevient un repérage à trier.
+   */
+  async removeDismissed(userId: number) {
+    const { count } = await this.prisma.capturedPost.deleteMany({
+      where: { userId, ...statusFilter.dismissed },
+    });
+    return { deleted: count };
   }
 
   /* ---------------------------------------------------------------- */

@@ -14,6 +14,7 @@ import {
   Title,
   Tooltip,
 } from '@mantine/core'
+import { modals } from '@mantine/modals'
 import { notifications } from '@mantine/notifications'
 import {
   IconArchive,
@@ -28,8 +29,10 @@ import {
   IconPlus,
   IconSparkles,
   IconStarFilled,
+  IconTrain,
   IconTrash,
   IconUser,
+  IconUsers,
 } from '@tabler/icons-react'
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
@@ -105,6 +108,13 @@ const formatSalary = (e: Extraction) => {
   return `${k((min ?? max)!)} k€/an`
 }
 
+/** « 45 min », « 1 h 05 ». */
+const formatMinutes = (minutes: number) => {
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  return h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`
+}
+
 const remoteOf = (e: Extraction) =>
   e.remoteDays !== null
     ? e.remoteDays === 5
@@ -124,7 +134,7 @@ function Fact({ icon, children }: { icon: ReactNode; children: ReactNode }) {
 }
 
 /** Synthèse de l'offre : ce qu'il faut savoir avant d'ouvrir le post. */
-function Synthesis({ e }: { e: Extraction }) {
+function Synthesis({ e, transitMinutes }: { e: Extraction; transitMinutes: number | null }) {
   const size = 15
   const color = 'var(--mantine-color-dimmed)'
   const contact = [e.contactName, e.contactEmail, e.contactPhone].filter(Boolean).join(' · ')
@@ -142,6 +152,15 @@ function Synthesis({ e }: { e: Extraction }) {
       )}
       <Group gap="md">
         {e.location && <Fact icon={<IconMapPin size={size} color={color} />}>{e.location}</Fact>}
+        {transitMinutes !== null && (
+          <Tooltip label="En transports en commun depuis ton adresse de départ, un matin de semaine">
+            <div>
+              <Fact icon={<IconTrain size={size} color={color} />}>
+                {formatMinutes(transitMinutes)}
+              </Fact>
+            </div>
+          </Tooltip>
+        )}
         {(e.tjmMin || e.tjmMax) && (
           <Fact icon={<IconCurrencyEuro size={size} color={color} />}>{formatTjm(e)}</Fact>
         )}
@@ -157,6 +176,13 @@ function Synthesis({ e }: { e: Extraction }) {
           </Fact>
         )}
         {contact && <Fact icon={<IconUser size={size} color={color} />}>{contact}</Fact>}
+        {e.applicants && (
+          <Tooltip label="Candidats déjà sur l'offre, selon LinkedIn">
+            <div>
+              <Fact icon={<IconUsers size={size} color={color} />}>{e.applicants}</Fact>
+            </div>
+          </Tooltip>
+        )}
       </Group>
       {e.techs.length > 0 && (
         <Group gap={4}>
@@ -210,12 +236,34 @@ function CaptureCard({
             </Text>
           )}
         </div>
-        <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
-          {c.source} · vu le {seen}
-        </Text>
+        <Stack gap={4} align="flex-end">
+          <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
+            {c.source} · vu le {seen}
+          </Text>
+          {c.pageStatus === 'pending' && (
+            <Tooltip label="La page de l'offre sera lue sous peu (une offre par minute) : intitulé, candidats, description">
+              <Badge size="sm" variant="light" leftSection={<Loader size={10} />}>
+                Lecture de l'offre…
+              </Badge>
+            </Tooltip>
+          )}
+          {c.pageStatus === 'failed' && (
+            <Tooltip label="Offre disparue, ou LinkedIn a refusé la lecture : infos du mail seulement">
+              <Badge size="sm" variant="light" color="gray">
+                Page de l'offre non lue
+              </Badge>
+            </Tooltip>
+          )}
+        </Stack>
       </Group>
 
-      {c.extraction && <Synthesis e={c.extraction} />}
+      {c.extraction && <Synthesis e={c.extraction} transitMinutes={c.transitMinutes} />}
+
+      {c.dismissedAt && c.dismissReason && (
+        <Alert color="gray" variant="light" p="xs" mb="xs">
+          <Text size="sm">Écarté d'office : {c.dismissReason}</Text>
+        </Alert>
+      )}
 
       {c.promoteError && !c.opportunity && (
         <Alert color="orange" variant="light" p="xs" mb="xs">
@@ -273,7 +321,18 @@ function CaptureCard({
               variant="subtle"
               leftSection={<IconSparkles size={14} />}
               loading={extract.isPending}
-              onClick={() => extract.mutate(c.id)}
+              onClick={() =>
+                extract.mutate(c.id, {
+                  onSuccess: (updated) => {
+                    if (updated.dismissReason)
+                      notifications.show({
+                        color: 'gray',
+                        title: 'Repérage écarté',
+                        message: updated.dismissReason,
+                      })
+                  },
+                })
+              }
             >
               Analyser
             </Button>
@@ -322,7 +381,7 @@ export function CapturesPage() {
   const [status, setStatus] = useState<CaptureStatus>('inbox')
   const { data, isPending, isError, error } = useCaptures(status)
   const { data: counts } = useCaptureCounts()
-  const { update, promote } = useCaptureMutations()
+  const { update, promote, removeDismissed } = useCaptureMutations()
   const navigate = useNavigate()
   /** Repérage dont la piste se crée à la main (création automatique impossible). */
   const [creating, setCreating] = useState<Capture | null>(null)
@@ -344,6 +403,28 @@ export function CapturesPage() {
       },
     })
 
+  const confirmRemoveDismissed = () =>
+    modals.openConfirmModal({
+      title: 'Supprimer tous les repérages écartés ?',
+      children: (
+        <Text size="sm">
+          Tous les repérages écartés seront supprimés définitivement. Un post revu ensuite (fil
+          LinkedIn, alerte) reviendra dans « À trier ».
+        </Text>
+      ),
+      labels: { confirm: 'Tout supprimer', cancel: 'Annuler' },
+      confirmProps: { color: 'red' },
+      onConfirm: () =>
+        removeDismissed.mutate(undefined, {
+          onSuccess: ({ deleted }) =>
+            notifications.show({
+              color: 'gray',
+              message:
+                deleted > 1 ? `${deleted} repérages supprimés` : `${deleted} repérage supprimé`,
+            }),
+        }),
+    })
+
   const label = (s: CaptureStatus) => {
     const n = s === 'inbox' ? counts?.inbox : s === 'starred' ? counts?.starred : undefined
     return n ? `${STATUS_LABELS[s]} (${n})` : STATUS_LABELS[s]
@@ -359,15 +440,27 @@ export function CapturesPage() {
         </Text>
       </div>
 
-      <SegmentedControl
-        value={status}
-        onChange={(v) => setStatus(v as CaptureStatus)}
-        data={(Object.keys(STATUS_LABELS) as CaptureStatus[]).map((s) => ({
-          value: s,
-          label: label(s),
-        }))}
-        style={{ alignSelf: 'flex-start' }}
-      />
+      <Group justify="space-between">
+        <SegmentedControl
+          value={status}
+          onChange={(v) => setStatus(v as CaptureStatus)}
+          data={(Object.keys(STATUS_LABELS) as CaptureStatus[]).map((s) => ({
+            value: s,
+            label: label(s),
+          }))}
+        />
+        {status === 'dismissed' && !!data?.length && (
+          <Button
+            variant="light"
+            color="red"
+            leftSection={<IconTrash size={16} />}
+            loading={removeDismissed.isPending}
+            onClick={confirmRemoveDismissed}
+          >
+            Tout supprimer
+          </Button>
+        )}
+      </Group>
 
       {isPending ? (
         <Center p="xl">

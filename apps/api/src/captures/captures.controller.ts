@@ -40,6 +40,18 @@ export class CapturesController {
     return this.captures.captureEmail(userId, dto);
   }
 
+  /**
+   * Lit la page d'une offre LinkedIn en attente, si la dernière lecture date d'au moins
+   * une minute. Appelé chaque minute par le script Gmail (jeton d'accès).
+   */
+  @TokenAccess()
+  @Post('pages/next')
+  @HttpCode(200)
+  async readNextPage() {
+    const read = await this.captures.readNextPage();
+    return { status: read?.status ?? 'idle' };
+  }
+
   @Get()
   list(@UserId() userId: number, @Query() query: ListCapturesQuery) {
     return this.captures.list(userId, query.status);
@@ -72,6 +84,13 @@ export class CapturesController {
     @Body() dto: UpdateCaptureDto,
   ) {
     return this.captures.update(userId, id, dto);
+  }
+
+  /** Supprime tous les repérages écartés (déclaré avant « :id »). */
+  @Delete('dismissed')
+  @HttpCode(200)
+  removeDismissed(@UserId() userId: number) {
+    return this.captures.removeDismissed(userId);
   }
 
   @Delete(':id')

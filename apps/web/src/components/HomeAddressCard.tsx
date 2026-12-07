@@ -1,19 +1,30 @@
-import { Button, Card, Group, Text, TextInput, Title } from '@mantine/core'
+import { Button, Card, Group, NumberInput, Switch, Text, TextInput, Title } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { IconCheck } from '@tabler/icons-react'
 import { useState } from 'react'
-import { useHomeAddress, useUpdateHomeAddress } from '../maps.ts'
+import { useCaptureCounts } from '../captures.ts'
+import { useMe } from '../auth.ts'
+import { useUpdateItinerary } from '../maps.ts'
 
-/** Adresse de départ des itinéraires vers le lieu des pistes. */
+/**
+ * Adresse de départ des itinéraires vers le lieu des pistes, et tri d'office des
+ * repérages : temps de trajet maximum, offres sans télétravail.
+ */
 export function HomeAddressCard() {
-  const current = useHomeAddress() ?? ''
-  const update = useUpdateHomeAddress()
-  const [value, setValue] = useState(current)
-  const next = value.trim().replace(/\s+/g, ' ')
+  const me = useMe().data
+  const currentAddress = me?.homeAddress ?? ''
+  const currentMax = me?.maxTransitMinutes ?? null
+  const transit = useCaptureCounts().data?.transit
+  const update = useUpdateItinerary()
+  const [address, setAddress] = useState(currentAddress)
+  const [max, setMax] = useState<string | number>(currentMax ?? '')
+  const nextAddress = address.trim().replace(/\s+/g, ' ')
+  const nextMax = typeof max === 'number' ? max : null
+  const changed = nextAddress !== currentAddress || nextMax !== currentMax
 
   return (
     <Card withBorder>
-      <Title order={4}>Itinéraires</Title>
+      <Title order={4}>Itinéraires et tri des repérages</Title>
       <Text size="sm" c="dimmed" mb="sm">
         Point de départ des itinéraires en transports en commun (train, métro, bus) proposés à côté
         du lieu d'une piste. Vide : Google Maps part de ta position.
@@ -21,13 +32,14 @@ export function HomeAddressCard() {
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          update.mutate(next || null, {
-            onSuccess: () =>
-              notifications.show({
-                color: 'green',
-                message: next ? 'Adresse de départ enregistrée' : 'Adresse de départ effacée',
-              }),
-          })
+          update.mutate(
+            { homeAddress: nextAddress || null, maxTransitMinutes: nextMax },
+            {
+              onSuccess: () =>
+                notifications.show({ color: 'green', message: 'Itinéraires enregistrés' }),
+              onError: (error) => notifications.show({ color: 'red', message: error.message }),
+            },
+          )
         }}
       >
         <Group align="flex-end" gap="xs">
@@ -36,19 +48,54 @@ export function HomeAddressCard() {
             placeholder="Domicile, ex. 1 place du Capitole, Toulouse"
             maxLength={300}
             style={{ flex: '1 1 280px' }}
-            value={value}
-            onChange={(e) => setValue(e.currentTarget.value)}
+            value={address}
+            onChange={(e) => setAddress(e.currentTarget.value)}
+          />
+          <NumberInput
+            label="Trajet maximum (min)"
+            placeholder="Aucun"
+            min={10}
+            max={600}
+            step={5}
+            allowDecimal={false}
+            allowNegative={false}
+            w={170}
+            value={max}
+            onChange={setMax}
           />
           <Button
             type="submit"
             leftSection={<IconCheck size={16} />}
-            disabled={next === current}
+            disabled={!changed}
             loading={update.isPending}
           >
             Enregistrer
           </Button>
         </Group>
       </form>
+      <Text size="xs" c="dimmed" mt="xs">
+        Trajet maximum : un repérage dont le lieu est plus loin de l'adresse de départ, en
+        transports en commun un matin de semaine, est écarté d'office (sauf full remote ou ajouté
+        avec le bouton de l'extension). Vide : aucun tri.
+      </Text>
+      <Switch
+        mt="md"
+        label="Écarter les offres sans télétravail"
+        description="Une offre qui exclut le télétravail (100 % sur site, « pas de télétravail ») est écartée d'office, sauf ajoutée avec le bouton de l'extension. Télétravail non précisé : gardée."
+        checked={me?.requireRemote ?? false}
+        disabled={update.isPending}
+        onChange={(e) =>
+          update.mutate(
+            { requireRemote: e.currentTarget.checked },
+            { onError: (error) => notifications.show({ color: 'red', message: error.message }) },
+          )
+        }
+      />
+      {transit === false && (
+        <Text size="xs" c="orange" mt={4}>
+          Temps de trajet indisponible : la clé GOOGLE_MAPS_API_KEY n'est pas renseignée côté API.
+        </Text>
+      )}
     </Card>
   )
 }

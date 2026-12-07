@@ -4,7 +4,7 @@
 
 Sur la fiche d'une piste, le **lieu** est un lien vers Google Maps. À côté, **Itinéraire**
 ouvre Google Maps sur le trajet en transports en commun (train, métro, bus) depuis l'**adresse
-de départ** réglée dans **Paramètres → Itinéraires** (le domicile, par exemple). Sans adresse
+de départ** réglée dans **Paramètres → Itinéraires et tri des repérages** (le domicile, par exemple). Sans adresse
 de départ, Google Maps part de la position actuelle ou la demande.
 
 Les liens s'ouvrent dans un nouvel onglet. L'application n'appelle aucun service de
