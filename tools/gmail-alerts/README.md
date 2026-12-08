@@ -18,6 +18,7 @@ Le script tourne chez Google : il doit joindre le site **déployé**
 3. **Paramètres du projet** (roue dentée) → **Propriétés du script** → ajouter :
    - `API_URL` : `https://jobs.arnaudpourbaix.fr`
    - `TOKEN` : le jeton `sjx_…`
+   - `KEEP_MAILS` (facultatif) : `true` pour garder les mails dans la boîte de réception.
 4. Dans l'éditeur, choisir la fonction **`importAlerts`** → **Exécuter**. Google demande
    l'autorisation de lire Gmail et d'appeler un service externe : accepter (« Paramètres
    avancés → Accéder au projet » si l'application n'est pas validée : c'est ton propre script).
@@ -27,7 +28,11 @@ Le script tourne chez Google : il doit joindre le site **déployé**
    pas lues par le script mais depuis ton poste (`npm run pages:prod`, voir
    [docs/reperages.md](../../docs/reperages.md)).
 
-`reset` fait tout réimporter (mails des 7 derniers jours) au passage suivant ; sans risque,
+Un mail dont les offres ont été enregistrées est **mis à la corbeille** (Gmail l'y garde
+30 jours), sauf si `KEEP_MAILS` vaut `true`. Un mail sans offre lisible (newsletter du même
+expéditeur) ou refusé par l'API reste dans la boîte.
+
+`reset` fait tout réimporter (mails des 7 derniers jours encore dans la boîte, pas ceux de la corbeille) au passage suivant ; sans risque,
 les offres déjà reçues sont reconnues.
 
 ## Ajouter une plateforme

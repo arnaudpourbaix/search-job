@@ -31,7 +31,8 @@ Les mails d'alerte de Free-Work sont lus dans Gmail, toutes les heures, par un s
 Apps Script (installation : [tools/gmail-alerts](../tools/gmail-alerts/README.md)). Chaque offre
 du mail devient un repérage : intitulé, contrat, durée, TJM et lieu viennent tels quels du mail,
 et les alertes qui l'ont trouvée (« Angular », « NestJS ») servent de mots-clés. Une offre
-signalée par deux alertes, ou reçue deux fois, n'est enregistrée qu'une fois.
+signalée par deux alertes, ou reçue deux fois, n'est enregistrée qu'une fois. Une fois ses
+offres enregistrées, le mail est mis à la corbeille de Gmail (réglable dans le script).
 
 Le mail ne donne ni la société ni la description : pour chaque **nouvelle** offre, l'API ouvre
 sa page publique sur Free-Work. La société vient du titre de la page (« YGL consulting — Offre

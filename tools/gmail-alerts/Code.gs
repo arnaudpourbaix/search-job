@@ -8,6 +8,7 @@
  * Propriétés du script (Paramètres du projet → Propriétés du script) :
  *   API_URL  adresse du site, ex. https://jobs.arnaudpourbaix.fr
  *   TOKEN    jeton créé dans Job Search → Paramètres → Extension navigateur
+ *   KEEP_MAILS  « true » pour garder les mails importés (par défaut : mis à la corbeille)
  */
 
 /** Mails lus : expéditeurs pris en charge par l'API (Free-Work, offres d'emploi LinkedIn). */
@@ -24,6 +25,7 @@ function importAlerts() {
   if (!apiUrl || !token) {
     throw new Error('Renseigner API_URL et TOKEN dans les propriétés du script.');
   }
+  const keep = props.getProperty('KEEP_MAILS') === 'true';
   const state = PropertiesService.getUserProperties();
   const last = Number(state.getProperty(LAST_KEY) || 0);
 
@@ -56,10 +58,14 @@ function importAlerts() {
       throw new Error(`Envoi refusé (${code}) : ${res.getContentText()}`);
     } else {
       offers += JSON.parse(res.getContentText()).offers;
+      // Offres enregistrées : le mail ne sert plus (récupérable 30 jours dans la corbeille).
+      if (!keep) message.moveToTrash();
     }
     state.setProperty(LAST_KEY, String(message.getDate().getTime()));
   }
-  console.log(`${messages.length} mail(s), ${offers} offre(s) envoyée(s).`);
+  console.log(
+    `${messages.length} mail(s), ${offers} offre(s) envoyée(s)${keep ? '' : ', mails importés mis à la corbeille'}.`,
+  );
 }
 
 /**
@@ -146,7 +152,7 @@ function install() {
   console.log('Import programmé toutes les heures.');
 }
 
-/** Pour tout réimporter (7 derniers jours) au prochain passage. */
+/** Pour tout réimporter (mails des 7 derniers jours encore dans la boîte) au prochain passage. */
 function reset() {
   PropertiesService.getUserProperties().deleteProperty(LAST_KEY);
 }
