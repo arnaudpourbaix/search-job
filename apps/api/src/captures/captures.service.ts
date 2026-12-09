@@ -36,6 +36,7 @@ import {
 import {
   type Extraction,
   extractRules,
+  withoutWords,
   findRequiredWord,
   findWord,
   isIncomplete,
@@ -676,6 +677,7 @@ export class CapturesService {
         maxTransitMinutes: true,
         requireRemote: true,
         excludedKeywords: true,
+        keptKeywords: true,
       },
     });
     const posts = await this.prisma.capturedPost.findMany({
@@ -717,14 +719,19 @@ export class CapturesService {
           : null;
       const extraction = p.extraction as Extraction | null;
       const remoteDays = extraction?.remoteDays;
+      // Exceptions (« Chef de projet technique ») retirées avant de chercher les mots exclus.
       const keywords = user.excludedKeywords;
+      const kept = user.keptKeywords;
       const excluded = keywords.length
         ? (findWord(
-            [extraction?.title, extraction?.intermediary, extraction?.client]
-              .filter(Boolean)
-              .join('\n'),
+            withoutWords(
+              [extraction?.title, extraction?.intermediary, extraction?.client]
+                .filter(Boolean)
+                .join('\n'),
+              kept,
+            ),
             keywords,
-          ) ?? findRequiredWord(p.text, keywords))
+          ) ?? findRequiredWord(withoutWords(p.text, kept), keywords))
         : null;
 
       // En piste ou écarté à la main : trajet seulement, pas de tri.

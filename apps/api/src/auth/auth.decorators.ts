@@ -25,6 +25,8 @@ export type AuthUser = {
   requireRemote: boolean;
   /** Mots qui écartent d'office un repérage. */
   excludedKeywords: string[];
+  /** Exceptions aux mots exclus (« Chef de projet technique »). */
+  keptKeywords: string[];
 };
 
 export type AuthedRequest = Request & { user?: AuthUser };

@@ -6,6 +6,7 @@ import {
   extractTjm,
   isIncomplete,
   mergeExtraction,
+  withoutWords,
 } from './extraction.js';
 
 const post = (
@@ -188,6 +189,25 @@ describe('findWord', () => {
     expect(findWord('Expérience ReactJS', ['React'])).toBeNull();
     expect(findWord('Angular, NestJS', ['Java', ' ', 'Nest'])).toBeNull();
     expect(findWord(stack, [])).toBeNull();
+  });
+});
+
+describe('withoutWords', () => {
+  const excluded = ['Chef de projet', 'Project Manager'];
+  const kept = ['Chef de projet technique', 'Technical Project Manager'];
+  const find = (text: string) => findWord(withoutWords(text, kept), excluded);
+
+  it('écarte une expression, sauf dans une exception', () => {
+    expect(find('Chef de Projet MOA')).toBe('Chef de projet');
+    expect(find('Senior Project Manager')).toBe('Project Manager');
+    expect(find('Chef de projet technique Java')).toBeNull();
+    expect(find('Technical Project Manager')).toBeNull();
+  });
+
+  it("garde l'expression exclue présente ailleurs", () => {
+    expect(
+      find('Chef de projet technique, en lien avec le chef de projet métier'),
+    ).toBe('Chef de projet');
   });
 });
 

@@ -22,6 +22,8 @@ export type Me = {
   requireRemote: boolean
   /** Mots ou expressions qui écartent d'office un repérage. */
   excludedKeywords: string[]
+  /** Exceptions aux mots exclus (« Chef de projet technique »). */
+  keptKeywords: string[]
 }
 
 export const ME_KEY = ['me'] as const

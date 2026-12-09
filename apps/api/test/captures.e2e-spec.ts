@@ -988,6 +988,35 @@ TJM : 600-700 €
       }
     });
 
+    it('garde une exception au mot exclu', async () => {
+      const manager = post({
+        text: 'Chef de projet MOA (H/F)\nMission freelance, TJM 600 €',
+      });
+      const technical = post({
+        text: 'Chef de projet technique Java (H/F)\nMission freelance, TJM 600 €',
+      });
+      try {
+        await extension('post', '/captures')
+          .send({ posts: [manager, technical] })
+          .expect(200);
+        await settings({
+          excludedKeywords: ['Chef de projet'],
+          keptKeywords: ['Chef de projet technique'],
+        }).expect(204);
+        expect(await find(manager.externalId)).toMatchObject({
+          dismissReason: 'Mot exclu : « Chef de projet »',
+        });
+        expect((await find(technical.externalId)).dismissedAt).toBeNull();
+
+        await settings({ keptKeywords: [] }).expect(204);
+        expect(await find(technical.externalId)).toMatchObject({
+          dismissReason: 'Mot exclu : « Chef de projet »',
+        });
+      } finally {
+        await settings({ excludedKeywords: [], keptKeywords: [] }).expect(204);
+      }
+    });
+
     it("n'écarte pas un post ajouté avec le bouton", async () => {
       try {
         await settings({

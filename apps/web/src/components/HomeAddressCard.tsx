@@ -135,6 +135,23 @@ export function HomeAddressCard() {
           )
         }
       />
+      <TagsInput
+        mt="xs"
+        label="Sauf"
+        description="Expressions qui ne comptent pas comme mention d'un mot exclu : « Chef de projet technique » garde l'offre malgré « Chef de projet »."
+        placeholder="ex. Chef de projet technique"
+        clearable
+        splitChars={[',', ';']}
+        maxTags={200}
+        value={me?.keptKeywords ?? []}
+        disabled={update.isPending}
+        onChange={(keptKeywords) =>
+          update.mutate(
+            { keptKeywords },
+            { onError: (error) => notifications.show({ color: 'red', message: error.message }) },
+          )
+        }
+      />
       {transit === false && (
         <Text size="xs" c="orange" mt={4}>
           Temps de trajet indisponible : la clé GOOGLE_MAPS_API_KEY n'est pas renseignée côté API.

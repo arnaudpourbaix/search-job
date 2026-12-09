@@ -22,6 +22,7 @@ export const authUserSelect = {
   maxTransitMinutes: true,
   requireRemote: true,
   excludedKeywords: true,
+  keptKeywords: true,
 } as const;
 /** Durée d'une session ; prolongée à l'usage quand il en reste moins de la moitié. */
 export const SESSION_DAYS = 30;

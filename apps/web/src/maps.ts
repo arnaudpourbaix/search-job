@@ -48,12 +48,20 @@ export function useTransitHint(to: string | null = null) {
 }
 
 export type Itinerary = Partial<
-  Pick<Me, 'homeAddress' | 'homeLabel' | 'maxTransitMinutes' | 'requireRemote' | 'excludedKeywords'>
+  Pick<
+    Me,
+    | 'homeAddress'
+    | 'homeLabel'
+    | 'maxTransitMinutes'
+    | 'requireRemote'
+    | 'excludedKeywords'
+    | 'keptKeywords'
+  >
 >
 
 /**
  * Modifie l'adresse de départ, le temps de trajet maximum (null : effacés) , l'exigence
- * de télétravail ou les mots exclus ; un champ absent reste inchangé. L'API trie
+ * de télétravail, les mots exclus ou leurs exceptions ; un champ absent reste inchangé. L'API trie
  * alors de nouveau les repérages : leur liste est rechargée.
  */
 export function useUpdateItinerary() {

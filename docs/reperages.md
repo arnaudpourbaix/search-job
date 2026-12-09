@@ -172,6 +172,12 @@ offres qui **exigent** l'un des mots ou expressions de la liste (« React », «
   **Remettre à trier** la reprend.
 - Comme pour les mots-clés de l'extension, la comparaison ignore la casse et les accents et
   porte sur des mots entiers : « React » trouve « React.js », pas « ReactJS ».
+- Une expression (« Chef de projet », « Project Manager ») s'exclut comme un mot.
+- **Sauf** liste les exceptions : une expression qui ne compte pas comme mention d'un mot
+  exclu. Avec « Chef de projet » exclu et « Chef de projet technique » en exception, l'offre
+  « Chef de projet technique Java » est gardée, « Chef de projet MOA » est écartée. Une offre
+  qui cite aussi « Chef de projet » ailleurs (« en lien avec le chef de projet métier ») reste
+  écartée.
 - Le repérage passe dans **Écartés** avec la raison « Mot exclu : « React » » ; **Remettre à
   trier** le reprend. Jamais écartés : les posts **ajoutés avec le bouton** de l'extension.
 - Le tri se fait à l'arrivée, après **Analyser** ou la lecture de la page de l'offre, et sur

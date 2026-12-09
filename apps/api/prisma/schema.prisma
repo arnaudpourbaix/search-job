@@ -46,6 +46,9 @@ model User {
   /// Mots ou expressions qui écartent d'office un repérage (intitulé, société,
   /// texte hors passages qui le disent optionnel : « c'est un plus », « nice to have »)..
   excludedKeywords String[] @default([])
+  /// Exceptions aux mots exclus : « Chef de projet technique » ne compte pas comme
+  /// une mention de « Chef de projet ».
+  keptKeywords String[] @default([])
 
   sessions      Session[]
   apiTokens     ApiToken[]

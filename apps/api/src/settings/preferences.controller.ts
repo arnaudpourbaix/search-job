@@ -122,6 +122,20 @@ class UpdatePreferencesBody {
     message: 'Un mot exclu fait au plus 80 caractères',
   })
   excludedKeywords?: string[];
+
+  /** Exceptions aux mots exclus (« Chef de projet technique » malgré « Chef de projet »). */
+  @Transform(({ value }: { value: unknown }) =>
+    Array.isArray(value) ? uniqueWords(value) : value,
+  )
+  @IsOptional()
+  @IsArray({ message: 'Les exceptions doivent être une liste' })
+  @ArrayMaxSize(200, { message: 'Au plus 200 exceptions' })
+  @IsString({ each: true, message: 'Chaque exception doit être un texte' })
+  @MaxLength(80, {
+    each: true,
+    message: 'Une exception fait au plus 80 caractères',
+  })
+  keptKeywords?: string[];
 }
 
 /** Réglages du compte ; ils sont lus avec l'utilisateur connecté (/auth/me). */
@@ -146,14 +160,16 @@ export class PreferencesController {
         // null n'est pas un booléen accepté : ignoré.
         requireRemote: body.requireRemote ?? undefined,
         excludedKeywords: body.excludedKeywords ?? undefined,
+        keptKeywords: body.keptKeywords ?? undefined,
       },
     });
-    // Départ, maximum, exigence de télétravail ou mots exclus changés : les repérages sont triés de nouveau.
+    // Départ, maximum, exigence de télétravail, mots exclus ou exceptions changés : les repérages sont triés de nouveau.
     if (
       body.homeAddress !== undefined ||
       body.maxTransitMinutes !== undefined ||
       body.requireRemote !== undefined ||
-      body.excludedKeywords !== undefined
+      body.excludedKeywords !== undefined ||
+      body.keptKeywords !== undefined
     ) {
       await this.captures.screen(userId);
     }

@@ -162,6 +162,19 @@ const SECTION_RE =
   /(^|[^\p{L}])(must[ -]have|required|requirements|requis|indispensable|obligatoire|prerequis|profil|about|a propos|avantages|benefits|perks|missions?|responsibilit|process|processus|pourquoi|why|what we offer|ce que nous|remuneration|salaire|salary|compensation|role|poste|qui sommes)/u;
 
 /**
+ * Texte replié, sans les expressions de la liste : une exception (« Chef de projet
+ * technique ») ne compte plus comme mention du mot exclu qu'elle contient.
+ */
+export function withoutWords(text: string, words: string[]): string {
+  let f = fold(text);
+  for (const w of words) {
+    if (!w.trim()) continue;
+    f = f.replace(new RegExp(wordRe(w.trim()).source, 'gu'), '$1 ');
+  }
+  return f;
+}
+
+/**
  * Premier mot de la liste exigé par l'offre : présent dans le texte, hors des passages
  * qui le disent optionnel. Une phrase qui porte une mention optionnelle (« C'est un
  * plus si tu maîtrises React ») est ignorée ; un titre qui en porte une (« Nice
