@@ -148,6 +148,12 @@ describe('extractRemote', () => {
     ['3 jours sur site par semaine', 2],
     ['100% présentiel', 0],
     ['Hybride', null],
+    [
+      'Un accord télétravail pour télétravailler jusqu’à 2 jours par semaine selon vos missions.',
+      2,
+    ],
+    ["Télétravail jusqu'à 3 jours", 3],
+    ['Remote up to 2 days a week', 2],
   ])('%s', (text, days) => {
     expect(extractRemote(text).days).toBe(days);
   });

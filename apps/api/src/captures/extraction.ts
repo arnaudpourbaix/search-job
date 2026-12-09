@@ -294,7 +294,7 @@ export function extractRemote(text: string): {
   );
   const f = fold(text);
   let days: number | null = null;
-  const remoteWord = '(?:teletravail|tt|remote|teletravaille)';
+  const remoteWord = '(?:teletravail\\w*|tt|remote)';
   const m1 = f.match(
     new RegExp(
       `(\\d)\\s*(?:j|jours?|days?)\\s*(?:par semaine|/\\s*sem\\w*|/s)?\\s*(?:de|en)?\\s*${remoteWord}`,
@@ -302,7 +302,7 @@ export function extractRemote(text: string): {
   );
   const m2 = f.match(
     new RegExp(
-      `${remoteWord}\\s*[:\\-]?\\s*(?:de\\s*)?(\\d)\\s*(?:j\\b|jours?|days?|/5)`,
+      `${remoteWord}\\s*[:\\-]?\\s*(?:jusqu\\W?a\\s*|up to\\s*|max(?:imum)?\\s*)?(?:de\\s*)?(\\d)\\s*(?:j\\b|jours?|days?|/5)`,
     ),
   );
   const m3 = f.match(
