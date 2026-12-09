@@ -6,6 +6,7 @@ import {
   extractTjm,
   isIncomplete,
   mergeExtraction,
+  optionalTechs,
   withoutWords,
 } from './extraction.js';
 
@@ -270,5 +271,25 @@ describe('findRequiredWord', () => {
     expect(
       findRequiredWord('Bonus\nReact\n\nKubernetes requis', ['React']),
     ).toBeNull();
+  });
+});
+
+describe('optionalTechs', () => {
+  it('sépare les technos exigées de celles citées comme optionnelles', () => {
+    const text = [
+      'Technical Requirements:',
+      '5+ years building scalable software systems',
+      'Strong backend experience (Python is a plus)',
+      'Solid TypeScript skills',
+    ].join('\n');
+    expect(
+      optionalTechs(
+        ['TypeScript', 'Python', 'Node.js'],
+        'Fullstack Engineer',
+        text,
+      ),
+    ).toEqual(['Python']);
+    // Dans l'intitulé : exigée.
+    expect(optionalTechs(['Python'], 'Développeur Python', text)).toEqual([]);
   });
 });

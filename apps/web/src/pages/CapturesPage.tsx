@@ -46,6 +46,7 @@ import {
 } from '../captures.ts'
 import { formatDay, localDay } from '../format.ts'
 import { useTransitHint } from '../maps.ts'
+import { useMe } from '../auth.ts'
 import { TransitBadge } from '../components/TransitBadge.tsx'
 
 const STATUS_LABELS: Record<CaptureStatus, string> = {
@@ -136,12 +137,58 @@ function Fact({ icon, children }: { icon: ReactNode; children: ReactNode }) {
 }
 
 /** Synthèse de l'offre : ce qu'il faut savoir avant d'ouvrir le post. */
+/** Minuscules sans accents, pour comparer une techno aux mots exclus. */
+const fold = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .trim()
+
+/**
+ * Technos exigées (pleines) puis optionnelles (contour) : ce que l'offre demande se voit
+ * d'un coup d'œil. Un mot exclu est en rouge.
+ */
+function Techs({ techs, optional }: { techs: string[]; optional: string[] }) {
+  const excluded = new Set((useMe().data?.excludedKeywords ?? []).map(fold))
+  const isOptional = new Set(optional.map(fold))
+  const required = techs.filter((t) => !isOptional.has(fold(t)))
+  const others = techs.filter((t) => isOptional.has(fold(t)))
+  const row = (label: string, list: string[], variant: 'filled' | 'outline') =>
+    list.length > 0 && (
+      <Group gap={4}>
+        <Text size="xs" c="dimmed" w={70}>
+          {label}
+        </Text>
+        {list.map((t) => (
+          <Badge
+            key={t}
+            size="sm"
+            variant={variant}
+            color={excluded.has(fold(t)) ? 'red' : variant === 'filled' ? 'blue' : 'gray'}
+          >
+            {t}
+          </Badge>
+        ))}
+      </Group>
+    )
+  return (
+    <>
+      {row('Exigé', required, 'filled')}
+      {row('Optionnel', others, 'outline')}
+    </>
+  )
+}
+
 function Synthesis({
   e,
+  optionalTechs,
   transitMinutes,
   url,
 }: {
   e: Extraction
+  /** Technos citées seulement comme optionnelles ou en exemple. */
+  optionalTechs: string[]
   transitMinutes: number | null
   /** Page d'origine : l'intitulé y mène. */
   url: string
@@ -198,15 +245,7 @@ function Synthesis({
           </Tooltip>
         )}
       </Group>
-      {e.techs.length > 0 && (
-        <Group gap={4}>
-          {e.techs.map((t) => (
-            <Badge key={t} variant="light" size="sm">
-              {t}
-            </Badge>
-          ))}
-        </Group>
-      )}
+      {e.techs.length > 0 && <Techs techs={e.techs} optional={optionalTechs} />}
     </Stack>
   )
 }
@@ -271,7 +310,14 @@ function CaptureCard({
         </Stack>
       </Group>
 
-      {c.extraction && <Synthesis e={c.extraction} transitMinutes={c.transitMinutes} url={c.url} />}
+      {c.extraction && (
+        <Synthesis
+          e={c.extraction}
+          optionalTechs={c.optionalTechs ?? []}
+          transitMinutes={c.transitMinutes}
+          url={c.url}
+        />
+      )}
 
       {c.dismissedAt && c.dismissReason && (
         <Alert color="gray" variant="light" p="xs" mb="xs">

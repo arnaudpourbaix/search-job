@@ -40,6 +40,7 @@ import {
   findRequiredWord,
   findWord,
   isIncomplete,
+  optionalTechs,
   mergeExtraction,
 } from './extraction.js';
 
@@ -497,11 +498,19 @@ export class CapturesService {
 
   async list(userId: number, status: CaptureStatus = 'inbox') {
     await this.fillTransit(userId);
-    return this.prisma.capturedPost.findMany({
+    const posts = await this.prisma.capturedPost.findMany({
       where: { userId, ...statusFilter[status] },
       include: { opportunity: { select: { id: true, title: true } } },
       orderBy: [{ starred: 'desc' }, { lastSeenAt: 'desc' }],
       take: LIST_LIMIT,
+    });
+    // Ce que l'offre exige ou cite comme optionnel, visible d'un coup d'œil.
+    return posts.map((p) => {
+      const e = p.extraction as Extraction | null;
+      return {
+        ...p,
+        optionalTechs: e ? optionalTechs(e.techs ?? [], e.title, p.text) : [],
+      };
     });
   }
 

@@ -56,6 +56,8 @@ export type Capture = {
   /** Lecture de la page de l'offre LinkedIn : « pending » (en file), « done », « failed ». */
   pageStatus: 'pending' | 'done' | 'failed' | null
   opportunity: { id: number; title: string | null } | null
+  /** Technos citées seulement comme optionnelles ou en exemple (« Python is a plus »). */
+  optionalTechs?: string[]
 }
 
 export type CaptureStatus = 'inbox' | 'pending' | 'starred' | 'dismissed' | 'linked'

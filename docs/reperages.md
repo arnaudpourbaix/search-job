@@ -97,6 +97,16 @@ le bouton, à la demande (bouton **Analyser**) pour les autres. Ses valeurs sont
 (TJM entre 150 et 3 000 €, télétravail de 0 à 5 jours…) et ne remplacent celles des règles
 que s'il a trouvé quelque chose.
 
+Les technos s'affichent sur deux lignes :
+
+- **Exigé** (pastilles pleines) : les technos de l'intitulé et celles que le texte demande.
+- **Optionnel** (pastilles en contour) : celles que le texte cite seulement comme un plus ou
+  en exemple (« Python is a plus », « e.g. React »), selon la même règle que les
+  [mots exclus](#mots-exclus).
+
+Une techno de tes mots exclus est en **rouge**. Une techno nommée autrement par Claude, et
+introuvable telle quelle dans le texte, est classée exigée.
+
 ## Tri par temps de trajet
 
 Dans **Paramètres → Itinéraires et tri des repérages**, le **trajet maximum** (en minutes) écarte d'office les offres

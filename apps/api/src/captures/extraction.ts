@@ -573,3 +573,22 @@ export function mergeExtraction(
   }
   return merged;
 }
+
+/**
+ * Technos que l'offre cite seulement comme optionnelles ou en exemple (« Python is a
+ * plus », « e.g. React ») : absentes de l'intitulé, présentes dans le texte, mais
+ * jamais exigées (findRequiredWord). Une techno introuvable telle quelle dans le texte
+ * (nommée autrement par Claude) est comptée exigée.
+ */
+export function optionalTechs(
+  techs: string[],
+  title: string | null | undefined,
+  text: string,
+): string[] {
+  return techs.filter(
+    (t) =>
+      !findWord(title ?? '', [t]) &&
+      findWord(text, [t]) &&
+      !findRequiredWord(text, [t]),
+  );
+}
