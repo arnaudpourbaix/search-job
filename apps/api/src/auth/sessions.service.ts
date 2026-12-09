@@ -18,6 +18,7 @@ export const authUserSelect = {
   staleDays: true,
   silenceDays: true,
   homeAddress: true,
+  homeLabel: true,
   maxTransitMinutes: true,
   requireRemote: true,
   excludedKeywords: true,

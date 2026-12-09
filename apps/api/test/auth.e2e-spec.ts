@@ -94,6 +94,7 @@ describe('Connexion et cloisonnement (e2e)', () => {
         staleDays: 14,
         silenceDays: 30,
         homeAddress: null,
+        homeLabel: null,
         maxTransitMinutes: null,
         requireRemote: false,
         excludedKeywords: [],

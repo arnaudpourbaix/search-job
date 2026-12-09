@@ -36,6 +36,8 @@ model User {
   silenceDays Int       @default(30)
   /// Adresse de départ des itinéraires vers le lieu d'une piste (domicile…).
   homeAddress String?
+  /// Nom court de l'adresse de départ (« Domicile »), affiché à sa place.
+  homeLabel   String?
   /// Temps de trajet maximum (minutes, transports en commun) depuis homeAddress : un
   /// repérage plus loin est écarté d'office. Null : aucun tri.
   maxTransitMinutes Int?

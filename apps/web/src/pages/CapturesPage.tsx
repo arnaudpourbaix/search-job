@@ -46,7 +46,7 @@ import {
   type Extraction,
 } from '../captures.ts'
 import { formatDay, localDay } from '../format.ts'
-import { formatMinutes } from '../maps.ts'
+import { formatMinutes, useTransitHint } from '../maps.ts'
 
 const STATUS_LABELS: Record<CaptureStatus, string> = {
   inbox: 'À trier',
@@ -147,6 +147,7 @@ function Synthesis({
   url: string
 }) {
   const size = 15
+  const transitHint = useTransitHint()
   const color = 'var(--mantine-color-dimmed)'
   const contact = [e.contactName, e.contactEmail, e.contactPhone].filter(Boolean).join(' · ')
   return (
@@ -168,7 +169,7 @@ function Synthesis({
       <Group gap="md">
         {e.location && <Fact icon={<IconMapPin size={size} color={color} />}>{e.location}</Fact>}
         {transitMinutes !== null && (
-          <Tooltip label="En transports en commun depuis ton adresse de départ, un matin de semaine">
+          <Tooltip label={transitHint}>
             <div>
               <Fact icon={<IconTrain size={size} color={color} />}>
                 {formatMinutes(transitMinutes)}

@@ -1,6 +1,6 @@
 import { Anchor, Group, Text, Tooltip } from '@mantine/core'
 import { IconMapPin, IconTrain } from '@tabler/icons-react'
-import { formatMinutes, mapsSearchUrl, transitUrl, useHomeAddress } from '../maps.ts'
+import { formatMinutes, mapsSearchUrl, transitUrl, useHomeAddress, useHomeName } from '../maps.ts'
 
 /**
  * Lieu ou adresse : ouvre Google Maps, avec un lien d'itinéraire en transports en
@@ -17,6 +17,7 @@ export function PlaceLink({
   transitMinutes?: number | null
 }) {
   const home = useHomeAddress()
+  const homeName = useHomeName()
   const iconSize = size === 'xs' ? 12 : 14
   return (
     <Group gap="xs" wrap="wrap" component="span" style={{ display: 'inline-flex' }}>
@@ -32,7 +33,7 @@ export function PlaceLink({
       <Tooltip
         label={
           home
-            ? `En transports en commun depuis ${home}, un matin de semaine`
+            ? `En transports en commun depuis ${homeName}, un matin de semaine`
             : 'En transports en commun depuis ta position (adresse de départ réglable dans les paramètres)'
         }
         multiline

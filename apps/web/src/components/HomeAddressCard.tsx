@@ -23,14 +23,18 @@ import { useUpdateItinerary } from '../maps.ts'
 export function HomeAddressCard() {
   const me = useMe().data
   const currentAddress = me?.homeAddress ?? ''
+  const currentLabel = me?.homeLabel ?? ''
   const currentMax = me?.maxTransitMinutes ?? null
   const transit = useCaptureCounts().data?.transit
   const update = useUpdateItinerary()
   const [address, setAddress] = useState(currentAddress)
+  const [label, setLabel] = useState(currentLabel)
   const [max, setMax] = useState<string | number>(currentMax ?? '')
   const nextAddress = address.trim().replace(/\s+/g, ' ')
+  const nextLabel = label.trim().replace(/\s+/g, ' ')
   const nextMax = typeof max === 'number' ? max : null
-  const changed = nextAddress !== currentAddress || nextMax !== currentMax
+  const changed =
+    nextAddress !== currentAddress || nextLabel !== currentLabel || nextMax !== currentMax
 
   return (
     <Card withBorder>
@@ -43,7 +47,11 @@ export function HomeAddressCard() {
         onSubmit={(e) => {
           e.preventDefault()
           update.mutate(
-            { homeAddress: nextAddress || null, maxTransitMinutes: nextMax },
+            {
+              ...(nextAddress !== currentAddress && { homeAddress: nextAddress || null }),
+              homeLabel: nextLabel || null,
+              ...(nextMax !== currentMax && { maxTransitMinutes: nextMax }),
+            },
             {
               onSuccess: () =>
                 notifications.show({ color: 'green', message: 'Itinéraires enregistrés' }),
@@ -54,8 +62,17 @@ export function HomeAddressCard() {
       >
         <Group align="flex-end" gap="xs">
           <TextInput
+            label="Nom"
+            description="Affiché à la place de l'adresse"
+            placeholder="Domicile"
+            maxLength={40}
+            w={160}
+            value={label}
+            onChange={(e) => setLabel(e.currentTarget.value)}
+          />
+          <TextInput
             label="Adresse de départ"
-            placeholder="Domicile, ex. 1 place du Capitole, Toulouse"
+            placeholder="ex. 1 place du Capitole, Toulouse"
             maxLength={300}
             style={{ flex: '1 1 280px' }}
             value={address}

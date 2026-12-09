@@ -29,8 +29,20 @@ export function formatMinutes(minutes: number) {
 /** Adresse de départ des itinéraires (paramètres), ou null. */
 export const useHomeAddress = () => useMe().data?.homeAddress ?? null
 
+/** Nom affiché de l'adresse de départ : son nom court, sinon l'adresse ; null sans adresse. */
+export function useHomeName() {
+  const me = useMe().data
+  return me?.homeAddress ? (me.homeLabel ?? me.homeAddress) : null
+}
+
+/** Infobulle d'un temps de trajet calculé depuis l'adresse de départ. */
+export function useTransitHint() {
+  const name = useHomeName()
+  return `En transports en commun depuis ${name ?? "l'adresse de départ"}, un matin de semaine`
+}
+
 export type Itinerary = Partial<
-  Pick<Me, 'homeAddress' | 'maxTransitMinutes' | 'requireRemote' | 'excludedKeywords'>
+  Pick<Me, 'homeAddress' | 'homeLabel' | 'maxTransitMinutes' | 'requireRemote' | 'excludedKeywords'>
 >
 
 /**

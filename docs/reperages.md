@@ -103,7 +103,8 @@ Dans **Paramètres → Itinéraires et tri des repérages**, le **trajet maximum
 trop loin. Pour chaque lieu d'offre, l'API calcule le temps de trajet en **transports en
 commun** depuis l'**adresse de départ**, un matin de semaine à 8 h 15 (API Google Routes, le
 même calcul que le lien d'itinéraire de Google Maps). Chaque couple adresse de départ / lieu
-n'est calculé qu'une fois, puis gardé en base.
+n'est calculé qu'une fois, puis gardé en base. L'adresse de départ peut recevoir un **nom**
+(« Domicile »), affiché à sa place dans les infobulles des trajets.
 
 - Le temps de trajet s'affiche dans la synthèse du repérage (🚆 « 1 h 10 »), et dans les
   **pistes** : liste, pipeline et fiche (à côté du lien d'itinéraire), d'après leur lieu.

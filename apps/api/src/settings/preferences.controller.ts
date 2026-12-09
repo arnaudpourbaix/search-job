@@ -78,6 +78,19 @@ class UpdatePreferencesBody {
   @MaxLength(300)
   homeAddress?: string | null;
 
+  /** Nom court de l'adresse de départ ; chaîne vide ou null : effacé. */
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string'
+      ? value.trim().replace(/\s+/g, ' ') || null
+      : value,
+  )
+  @IsOptional()
+  @IsString()
+  @MaxLength(40, {
+    message: "Le nom de l'adresse de départ fait au plus 40 caractères",
+  })
+  homeLabel?: string | null;
+
   /** Temps de trajet maximum des repérages, en minutes ; null : aucun tri. */
   @IsOptional()
   @IsInt({
@@ -128,6 +141,7 @@ export class PreferencesController {
         staleDays: body.staleDays,
         silenceDays: body.silenceDays,
         homeAddress: body.homeAddress,
+        homeLabel: body.homeLabel,
         maxTransitMinutes: body.maxTransitMinutes,
         // null n'est pas un booléen accepté : ignoré.
         requireRemote: body.requireRemote ?? undefined,
