@@ -110,7 +110,7 @@ n'est calculé qu'une fois, puis gardé en base. L'adresse de départ peut recev
   **pistes** : liste, pipeline et fiche (à côté du lien d'itinéraire). Pour une piste, la
   destination est l'**adresse de l'entreprise** si elle est saisie (fiche Entreprises), sinon
   le lieu de l'annonce.
-- Couleur du trajet : **vert** jusqu'à 15 min, **orange** de 16 à 30 min, **rouge** au-delà.
+- Le trajet s'affiche en pastille : **verte** jusqu'à 15 min, **jaune** de 16 à 30 min, **rouge** au-delà.
 - Il est calculé pour tous les repérages, même en piste ou écartés à la main (ceux-là ne
   sont pas triés). Un repérage reçu sans adresse de départ, sans clé ou pendant une panne de
   l'API Google reçoit son trajet au prochain affichage de la page Repérages.

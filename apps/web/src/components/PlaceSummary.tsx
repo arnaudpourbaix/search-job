@@ -1,6 +1,7 @@
 import { Group, Text, Tooltip } from '@mantine/core'
-import { IconMapPin, IconTrain } from '@tabler/icons-react'
-import { formatMinutes, transitColor, useTransitHint } from '../maps.ts'
+import { IconMapPin } from '@tabler/icons-react'
+import { useTransitHint } from '../maps.ts'
+import { TransitBadge } from './TransitBadge.tsx'
 
 /**
  * Lieu d'une piste et temps de trajet en transports en commun depuis l'adresse de
@@ -26,14 +27,9 @@ export function PlaceSummary({
       </Text>
       {transitMinutes !== null && (
         <Tooltip label={hint}>
-          <Text
-            size="xs"
-            fw={600}
-            c={transitColor(transitMinutes)}
-            style={{ whiteSpace: 'nowrap' }}
-          >
-            <IconTrain size={12} style={{ verticalAlign: -2 }} /> {formatMinutes(transitMinutes)}
-          </Text>
+          <div>
+            <TransitBadge minutes={transitMinutes} size="xs" />
+          </div>
         </Tooltip>
       )}
     </Group>

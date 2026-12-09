@@ -28,7 +28,6 @@ import {
   IconPlus,
   IconSparkles,
   IconStarFilled,
-  IconTrain,
   IconTrash,
   IconUser,
   IconUsers,
@@ -46,7 +45,8 @@ import {
   type Extraction,
 } from '../captures.ts'
 import { formatDay, localDay } from '../format.ts'
-import { formatMinutes, transitColor, useTransitHint } from '../maps.ts'
+import { useTransitHint } from '../maps.ts'
+import { TransitBadge } from '../components/TransitBadge.tsx'
 
 const STATUS_LABELS: Record<CaptureStatus, string> = {
   inbox: 'À trier',
@@ -170,12 +170,9 @@ function Synthesis({
         {e.location && <Fact icon={<IconMapPin size={size} color={color} />}>{e.location}</Fact>}
         {transitMinutes !== null && (
           <Tooltip label={transitHint}>
-            <Group gap={4} wrap="nowrap" c={transitColor(transitMinutes)}>
-              <IconTrain size={size} />
-              <Text size="sm" fw={600}>
-                {formatMinutes(transitMinutes)}
-              </Text>
-            </Group>
+            <div>
+              <TransitBadge minutes={transitMinutes} />
+            </div>
           </Tooltip>
         )}
         {(e.tjmMin || e.tjmMax) && (

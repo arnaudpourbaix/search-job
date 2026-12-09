@@ -79,14 +79,14 @@ export function HomeAddressCard() {
             onChange={(e) => setAddress(e.currentTarget.value)}
           />
           <NumberInput
-            label="Trajet maximum (min)"
+            label="Trajet maximum (minutes)"
             placeholder="Aucun"
             min={10}
             max={600}
             step={5}
             allowDecimal={false}
             allowNegative={false}
-            w={170}
+            w={200}
             value={max}
             onChange={setMax}
           />

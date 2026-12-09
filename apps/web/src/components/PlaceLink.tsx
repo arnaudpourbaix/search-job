@@ -1,13 +1,7 @@
-import { Anchor, Group, Text, Tooltip } from '@mantine/core'
+import { Anchor, Group, Tooltip } from '@mantine/core'
 import { IconMapPin, IconTrain } from '@tabler/icons-react'
-import {
-  formatMinutes,
-  mapsSearchUrl,
-  transitColor,
-  transitUrl,
-  useHomeAddress,
-  useTransitHint,
-} from '../maps.ts'
+import { mapsSearchUrl, transitUrl, useHomeAddress, useTransitHint } from '../maps.ts'
+import { TransitBadge } from './TransitBadge.tsx'
 
 /**
  * Lieu ou adresse : ouvre Google Maps, avec un lien d'itinéraire en transports en
@@ -40,6 +34,13 @@ export function PlaceLink({
       >
         <IconMapPin size={iconSize} style={{ verticalAlign: -2 }} /> {place}
       </Anchor>
+      {transitMinutes !== null && (
+        <Tooltip label={hint} multiline maw={280} withArrow>
+          <div>
+            <TransitBadge minutes={transitMinutes} size={size} />
+          </div>
+        </Tooltip>
+      )}
       <Tooltip
         label={
           home
@@ -58,17 +59,7 @@ export function PlaceLink({
           c="dimmed"
           style={{ whiteSpace: 'nowrap' }}
         >
-          <IconTrain size={iconSize} style={{ verticalAlign: -2 }} />{' '}
-          {transitMinutes === null ? (
-            'Itinéraire'
-          ) : (
-            <>
-              <Text span inherit fw={600} c={transitColor(transitMinutes)}>
-                {formatMinutes(transitMinutes)}
-              </Text>{' '}
-              · Itinéraire
-            </>
-          )}
+          <IconTrain size={iconSize} style={{ verticalAlign: -2 }} /> Itinéraire
         </Anchor>
       </Tooltip>
     </Group>

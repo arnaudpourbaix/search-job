@@ -26,9 +26,9 @@ export function formatMinutes(minutes: number) {
   return h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`
 }
 
-/** Couleur d'un trajet : vert jusqu'à 15 min, orange jusqu'à 30, rouge au-delà. */
+/** Couleur d'un trajet : vert jusqu'à 15 min, jaune jusqu'à 30, rouge au-delà. */
 export function transitColor(minutes: number) {
-  return minutes <= 15 ? 'green.7' : minutes <= 30 ? 'orange.7' : 'red.7'
+  return minutes <= 15 ? 'green.8' : minutes <= 30 ? 'yellow.5' : 'red.8'
 }
 
 /** Adresse de départ des itinéraires (paramètres), ou null. */
