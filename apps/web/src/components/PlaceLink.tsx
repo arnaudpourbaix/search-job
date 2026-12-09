@@ -1,12 +1,21 @@
-import { Anchor, Group, Tooltip } from '@mantine/core'
+import { Anchor, Group, Text, Tooltip } from '@mantine/core'
 import { IconMapPin, IconTrain } from '@tabler/icons-react'
-import { mapsSearchUrl, transitUrl, useHomeAddress } from '../maps.ts'
+import { formatMinutes, mapsSearchUrl, transitUrl, useHomeAddress } from '../maps.ts'
 
 /**
  * Lieu ou adresse : ouvre Google Maps, avec un lien d'itinéraire en transports en
- * commun depuis l'adresse de départ des paramètres.
+ * commun depuis l'adresse de départ des paramètres, et sa durée si elle est connue.
  */
-export function PlaceLink({ place, size = 'sm' }: { place: string; size?: 'xs' | 'sm' }) {
+export function PlaceLink({
+  place,
+  size = 'sm',
+  transitMinutes = null,
+}: {
+  place: string
+  size?: 'xs' | 'sm'
+  /** Trajet calculé depuis l'adresse de départ, en minutes. */
+  transitMinutes?: number | null
+}) {
   const home = useHomeAddress()
   const iconSize = size === 'xs' ? 12 : 14
   return (
@@ -23,7 +32,7 @@ export function PlaceLink({ place, size = 'sm' }: { place: string; size?: 'xs' |
       <Tooltip
         label={
           home
-            ? `En transports en commun depuis ${home}`
+            ? `En transports en commun depuis ${home}, un matin de semaine`
             : 'En transports en commun depuis ta position (adresse de départ réglable dans les paramètres)'
         }
         multiline
@@ -38,7 +47,17 @@ export function PlaceLink({ place, size = 'sm' }: { place: string; size?: 'xs' |
           c="dimmed"
           style={{ whiteSpace: 'nowrap' }}
         >
-          <IconTrain size={iconSize} style={{ verticalAlign: -2 }} /> Itinéraire
+          <IconTrain size={iconSize} style={{ verticalAlign: -2 }} />{' '}
+          {transitMinutes === null ? (
+            'Itinéraire'
+          ) : (
+            <>
+              <Text span inherit fw={600} c="var(--mantine-color-text)">
+                {formatMinutes(transitMinutes)}
+              </Text>{' '}
+              · Itinéraire
+            </>
+          )}
         </Anchor>
       </Tooltip>
     </Group>

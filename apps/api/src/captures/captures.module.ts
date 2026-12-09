@@ -5,18 +5,12 @@ import { CapturesController } from './captures.controller.js';
 import { CapturesService } from './captures.service.js';
 import { FreeWorkPages } from './free-work-page.js';
 import { LinkedInJobPages } from './linkedin-job-page.js';
-import { TransitTimes } from './transit.js';
+import { TransitModule } from '../transit/transit.module.js';
 
 @Module({
-  imports: [OpportunitiesModule],
+  imports: [OpportunitiesModule, TransitModule],
   controllers: [CapturesController],
-  providers: [
-    CapturesService,
-    AiExtractor,
-    FreeWorkPages,
-    LinkedInJobPages,
-    TransitTimes,
-  ],
+  providers: [CapturesService, AiExtractor, FreeWorkPages, LinkedInJobPages],
   exports: [CapturesService],
 })
 export class CapturesModule {}

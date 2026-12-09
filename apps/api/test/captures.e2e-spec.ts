@@ -12,7 +12,7 @@ import {
   type LinkedInPageResult,
   LinkedInJobPages,
 } from '../src/captures/linkedin-job-page.js';
-import { TransitTimes } from '../src/captures/transit.js';
+import { TransitTimes } from '../src/transit/transit.js';
 import { PrismaExceptionFilter } from '../src/common/prisma-exception.filter.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { type Http, signIn } from './auth.js';
@@ -791,6 +791,46 @@ TJM : 600-700 €
           (await http().get('/captures?status=dismissed').expect(200)).body,
         )
         .find((c: Capture) => c.externalId === externalId) as Capture;
+
+    it("calcule le trajet des repérages reçus avant l'adresse, et des pistes", async () => {
+      const early = located('Courbevoie');
+      await extension('post', '/captures')
+        .send({ posts: [early] })
+        .expect(200);
+      // Sans adresse de départ : aucun trajet.
+      expect((await find(early.externalId)).transitMinutes).toBeNull();
+      const piste = (
+        await http()
+          .post('/opportunities')
+          .send({
+            title: 'Tech Lead Angular',
+            intermediaryId: await companyIdOf(http, 'ESN repérée'),
+            location: 'Lyon',
+          })
+          .expect(201)
+      ).body as { id: number };
+      try {
+        await prisma.user.updateMany({
+          where: { capturedPosts: { some: { externalId: early.externalId } } },
+          data: { homeAddress: 'Toulouse' },
+        });
+        // Adresse posée sans passer par les paramètres : la liste complète le trajet.
+        expect((await find(early.externalId)).transitMinutes).toBe(30);
+
+        const detail = (
+          await http().get(`/opportunities/${piste.id}`).expect(200)
+        ).body as { transitMinutes: number | null };
+        expect(detail.transitMinutes).toBe(120);
+        const list = (await http().get('/opportunities').expect(200)).body as {
+          id: number;
+          transitMinutes: number | null;
+        }[];
+        expect(list.find((o) => o.id === piste.id)?.transitMinutes).toBe(120);
+      } finally {
+        await http().delete(`/opportunities/${piste.id}`).expect(204);
+        await settings({ homeAddress: null }).expect(204);
+      }
+    });
 
     it('écarte les repérages trop loin et les remet à trier si le maximum change', async () => {
       await settings({ maxTransitMinutes: 5 }).expect(400);

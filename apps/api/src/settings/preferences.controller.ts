@@ -24,6 +24,27 @@ import { PrismaService } from '../prisma/prisma.service.js';
 const MIN_TRANSIT_MINUTES = 10;
 const MAX_TRANSIT_MINUTES = 600;
 
+/**
+ * Mots nettoyés (espaces), sans vides ni doublons : la première graphie est gardée
+ * (« React », « REACT » → « React »). Un élément qui n'est pas un texte est laissé à
+ * la validation.
+ */
+function uniqueWords(values: unknown[]) {
+  const seen = new Set<string>();
+  const words: unknown[] = [];
+  for (const v of values) {
+    const word = typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : v;
+    if (word === '') continue;
+    const key = typeof word === 'string' ? word.toLowerCase() : null;
+    if (key !== null) {
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
+    words.push(word);
+  }
+  return words;
+}
+
 /** Réglages modifiés ; un champ absent reste inchangé. */
 class UpdatePreferencesBody {
   @IsOptional()
@@ -77,18 +98,7 @@ class UpdatePreferencesBody {
 
   /** Mots ou expressions qui écartent d'office un repérage ; doublons et vides retirés. */
   @Transform(({ value }: { value: unknown }) =>
-    Array.isArray(value)
-      ? [
-          ...new Map(
-            value
-              .map((v) =>
-                typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : v,
-              )
-              .filter((v) => v !== '')
-              .map((v) => [typeof v === 'string' ? v.toLowerCase() : v, v]),
-          ).values(),
-        ]
-      : value,
+    Array.isArray(value) ? uniqueWords(value) : value,
   )
   @IsOptional()
   @IsArray({ message: 'Les mots exclus doivent être une liste' })

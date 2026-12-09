@@ -46,6 +46,7 @@ import {
   type Extraction,
 } from '../captures.ts'
 import { formatDay, localDay } from '../format.ts'
+import { formatMinutes } from '../maps.ts'
 
 const STATUS_LABELS: Record<CaptureStatus, string> = {
   inbox: 'À trier',
@@ -114,13 +115,6 @@ const formatSalary = (e: Extraction) => {
   const [min, max] = [e.salaryMin, e.salaryMax]
   if (min && max && min !== max) return `${k(min)}–${k(max)} k€/an`
   return `${k((min ?? max)!)} k€/an`
-}
-
-/** « 45 min », « 1 h 05 ». */
-const formatMinutes = (minutes: number) => {
-  const h = Math.floor(minutes / 60)
-  const m = minutes % 60
-  return h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`
 }
 
 const remoteOf = (e: Extraction) =>

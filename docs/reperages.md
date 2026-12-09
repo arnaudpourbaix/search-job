@@ -105,7 +105,11 @@ commun** depuis l'**adresse de départ**, un matin de semaine à 8 h 15 (API Goo
 même calcul que le lien d'itinéraire de Google Maps). Chaque couple adresse de départ / lieu
 n'est calculé qu'une fois, puis gardé en base.
 
-- Le temps de trajet s'affiche dans la synthèse du repérage (🚆 « 1 h 10 »).
+- Le temps de trajet s'affiche dans la synthèse du repérage (🚆 « 1 h 10 »), et dans les
+  **pistes** : liste, pipeline et fiche (à côté du lien d'itinéraire), d'après leur lieu.
+- Il est calculé pour tous les repérages, même en piste ou écartés à la main (ceux-là ne
+  sont pas triés). Un repérage reçu sans adresse de départ, sans clé ou pendant une panne de
+  l'API Google reçoit son trajet au prochain affichage de la page Repérages.
 - Au-delà du maximum, le repérage passe dans **Écartés**, avec sa raison (« Trajet de 2 h 00
   (maximum 1 h 00) ») ; **Remettre à trier** le reprend comme d'habitude.
 - Jamais écartés : les offres **full remote** (5 jours de télétravail), les posts **ajoutés

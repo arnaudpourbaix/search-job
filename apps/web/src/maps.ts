@@ -19,6 +19,13 @@ export function transitUrl(destination: string, origin: string | null) {
   return `${MAPS}/dir/?${params.toString()}`
 }
 
+/** « 45 min », « 1 h 05 ». */
+export function formatMinutes(minutes: number) {
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  return h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`
+}
+
 /** Adresse de départ des itinéraires (paramètres), ou null. */
 export const useHomeAddress = () => useMe().data?.homeAddress ?? null
 

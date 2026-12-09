@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { TransitModule } from '../transit/transit.module.js';
 import {
   ActionsController,
   InteractionsController,
@@ -10,6 +11,7 @@ import { JournalService } from './journal.service.js';
 import { OpportunitiesService } from './opportunities.service.js';
 
 @Module({
+  imports: [TransitModule],
   controllers: [
     OpportunitiesController,
     InteractionsController,

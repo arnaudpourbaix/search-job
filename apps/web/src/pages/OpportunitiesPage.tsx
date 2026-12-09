@@ -32,6 +32,7 @@ import { InterviewSteps } from '../components/InterviewSteps.tsx'
 import { LastContact, OpportunityName } from '../components/OpportunityParts.tsx'
 import { ClosedCampaignNotice } from '../components/CampaignSelect.tsx'
 import { OpportunityModal } from '../components/OpportunityModal.tsx'
+import { PlaceSummary } from '../components/PlaceSummary.tsx'
 import { formatPay, isClosed, rowBackground } from '../format.ts'
 import { useCampaignSelection } from '../campaigns.ts'
 import {
@@ -148,6 +149,7 @@ function OpportunityTable({
                 <Text size="xs" c="dimmed" lineClamp={1}>
                   {o.tags.join(', ')}
                 </Text>
+                <PlaceSummary location={o.location} transitMinutes={o.transitMinutes} />
               </Table.Td>
               <Table.Td>
                 <Text size="sm">{formatPay(o) ?? '—'}</Text>
@@ -198,6 +200,7 @@ function OpportunityCards({
               {[o.title, formatPay(o)].filter(Boolean).join(' · ')}
             </Text>
           )}
+          <PlaceSummary location={o.location} transitMinutes={o.transitMinutes} />
           {o.interviews && (
             <Box mt={8}>
               <InterviewSteps progress={o.interviews} />

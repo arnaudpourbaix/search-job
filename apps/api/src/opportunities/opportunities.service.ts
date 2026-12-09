@@ -39,6 +39,11 @@ import {
 } from '../common/follow-up.js';
 import type { StageKind } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  destinationOf,
+  transitByPlace,
+  TransitTimes,
+} from '../transit/transit.js';
 import type {
   CreateOpportunityDto,
   ListOpportunitiesQuery,
@@ -167,7 +172,31 @@ function contactSummary(o: FollowUpSource, settings: FollowUpSettings) {
 
 @Injectable()
 export class OpportunitiesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly transit: TransitTimes,
+  ) {}
+
+  /**
+   * Temps de trajet en transports en commun depuis l'adresse de départ, par lieu de
+   * piste (minutes, null : inconnu ou sans itinéraire). Calculé une fois par lieu.
+   */
+  private async transitOf(userId: number, locations: (string | null)[]) {
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { homeAddress: true },
+    });
+    const minutesOf = await transitByPlace(
+      this.transit,
+      userId,
+      user.homeAddress,
+      locations.map(destinationOf).filter((d): d is string => !!d),
+    );
+    return (location: string | null) => {
+      const place = destinationOf(location);
+      return place ? (minutesOf.get(place) ?? null) : null;
+    };
+  }
 
   async list(userId: number, query: ListOpportunitiesQuery) {
     const where: Prisma.OpportunityWhereInput = { userId };
@@ -205,6 +234,10 @@ export class OpportunitiesService {
       }),
       this.settings(userId),
     ]);
+    const transitMinutes = await this.transitOf(
+      userId,
+      rows.map((o) => o.location),
+    );
     const duplicated = new Set(
       companyCounts
         .filter((c) => c._count._all > 1)
@@ -219,6 +252,7 @@ export class OpportunitiesService {
       platform: o.platform,
       contractType: o.contractType,
       location: o.location,
+      transitMinutes: transitMinutes(o.location),
       remoteDays: o.remoteDays,
       salaryMin: o.salaryMin,
       salaryMax: o.salaryMax,
@@ -263,7 +297,10 @@ export class OpportunitiesService {
       },
     });
     if (!o) throw new NotFoundException(`Piste ${id} introuvable`);
-    const settings = await this.settings(userId);
+    const [settings, transitMinutes] = await Promise.all([
+      this.settings(userId),
+      this.transitOf(userId, [o.location]),
+    ]);
 
     // Même entreprise proposée sur plusieurs pistes (ex. par deux intermédiaires).
     const duplicateCompany =
@@ -275,6 +312,7 @@ export class OpportunitiesService {
     const openActions = o.actions.filter((a) => !a.doneAt);
     return {
       ...o,
+      transitMinutes: transitMinutes(o.location),
       contacts: o.contacts.map((c) => c.contact),
       campaign: formatCampaign(o.campaign),
       tags: o.tags.map((t) => t.name),

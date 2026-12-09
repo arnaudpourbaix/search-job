@@ -25,7 +25,13 @@ import {
   type LinkedInPageResult,
   linkedInPageResult,
 } from './linkedin-job-page.js';
-import { destinationOf, formatMinutes, TransitTimes } from './transit.js';
+import { mapLimit } from '../common/map-limit.js';
+import {
+  destinationOf,
+  formatMinutes,
+  transitByPlace,
+  TransitTimes,
+} from '../transit/transit.js';
 import {
   type Extraction,
   extractRules,
@@ -127,19 +133,6 @@ function completeWith<T extends Partial<Extraction>>(
     }
   }
   return merged as T;
-}
-
-/** `fn` sur chaque élément, `limit` à la fois au plus (pages lues en parallèle). */
-async function mapLimit<T, R>(
-  items: T[],
-  limit: number,
-  fn: (item: T) => Promise<R>,
-) {
-  const results: R[] = [];
-  for (let i = 0; i < items.length; i += limit) {
-    results.push(...(await Promise.all(items.slice(i, i + limit).map(fn))));
-  }
-  return results;
 }
 
 @Injectable()
@@ -500,13 +493,37 @@ export class CapturesService {
     }
   }
 
-  list(userId: number, status: CaptureStatus = 'inbox') {
+  async list(userId: number, status: CaptureStatus = 'inbox') {
+    await this.fillTransit(userId);
     return this.prisma.capturedPost.findMany({
       where: { userId, ...statusFilter[status] },
       include: { opportunity: { select: { id: true, title: true } } },
       orderBy: [{ starred: 'desc' }, { lastSeenAt: 'desc' }],
       take: LIST_LIMIT,
     });
+  }
+
+  /**
+   * Calcule le trajet des repérages qui ont un lieu mais pas encore de trajet (reçus
+   * avant la clé Google Maps ou l'adresse de départ, calcul alors impossible…).
+   */
+  private async fillTransit(userId: number) {
+    if (!this.transit.enabled) return;
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { homeAddress: true },
+    });
+    if (!user.homeAddress) return;
+    const missing = await this.prisma.capturedPost.findMany({
+      where: { userId, transitMinutes: null },
+      select: { id: true, extraction: true },
+    });
+    const ids = missing
+      .filter((p) =>
+        destinationOf((p.extraction as Extraction | null)?.location),
+      )
+      .map((p) => p.id);
+    if (ids.length) await this.screen(userId, { id: { in: ids } });
   }
 
   /** Nombre de repérages à traiter (pastille du menu) et disponibilité de Claude. */
@@ -639,8 +656,9 @@ export class CapturesService {
    * télétravail (0 jour, si réglé), ou quand son lieu dépasse le temps de trajet maximum
    * (transports en commun depuis l'adresse de départ, sauf full remote). Jamais un post
    * ajouté avec le bouton. Un repérage écarté d'office revient à trier quand plus rien ne
-   * l'écarte (réglage changé, nouvelle analyse). Sans `where` : tous les repérages sans
-   * piste, après un changement des paramètres.
+   * l'écarte (réglage changé, nouvelle analyse). Le trajet est calculé pour tous, même
+   * en piste ou écartés à la main (ceux-là ne sont pas triés). Sans `where` : tous les
+   * repérages, après un changement des paramètres.
    */
   async screen(userId: number, where: Prisma.CapturedPostWhereInput = {}) {
     const user = await this.prisma.user.findUniqueOrThrow({
@@ -656,12 +674,10 @@ export class CapturesService {
       where: {
         ...where,
         userId,
-        opportunityId: null,
-        // Écartés à la main : on n'y touche pas.
-        OR: [{ dismissedAt: null }, { dismissReason: { not: null } }],
       },
       select: {
         id: true,
+        opportunityId: true,
         extraction: true,
         starred: true,
         dismissedAt: true,
@@ -674,24 +690,23 @@ export class CapturesService {
     const destination = (p: (typeof posts)[number]) =>
       destinationOf((p.extraction as Extraction | null)?.location);
 
-    // Un calcul par lieu, quelques-uns à la fois (ils sont gardés en base).
-    const places = [
-      ...new Set(posts.map(destination).filter((d): d is string => !!d)),
-    ];
-    const minutesOf = new Map<string, number | null | undefined>();
-    if (home && this.transit.enabled) {
-      await mapLimit(places, 4, async (place) => {
-        minutesOf.set(place, await this.transit.minutes(userId, home, place));
-      });
-    }
+    const minutesOf = await transitByPlace(
+      this.transit,
+      userId,
+      home,
+      posts.map(destination).filter((d): d is string => !!d),
+    );
 
     const max = user.maxTransitMinutes;
     for (const p of posts) {
       const place = destination(p);
-      const computed =
-        home && place && this.transit.enabled ? minutesOf.get(place) : null;
-      // Calcul impossible pour l'instant : on garde le trajet connu.
-      const minutes = computed === undefined ? p.transitMinutes : computed;
+      // Calcul impossible pour l'instant (lieu absent de la table) : trajet connu gardé.
+      const minutes =
+        home && place && this.transit.enabled
+          ? minutesOf.has(place)
+            ? minutesOf.get(place)!
+            : p.transitMinutes
+          : null;
       const extraction = p.extraction as Extraction | null;
       const remoteDays = extraction?.remoteDays;
       const keywords = user.excludedKeywords;
@@ -704,8 +719,11 @@ export class CapturesService {
           ) ?? findRequiredWord(p.text, keywords))
         : null;
 
+      // En piste ou écarté à la main : trajet seulement, pas de tri.
+      const sortable =
+        !p.opportunityId && (!p.dismissedAt || !!p.dismissReason);
       let reason: string | null = null;
-      if (!p.starred) {
+      if (sortable && !p.starred) {
         if (excluded) {
           reason = `Mot exclu : « ${excluded} »`;
         } else if (user.requireRemote && remoteDays === 0) {
@@ -725,7 +743,7 @@ export class CapturesService {
       if (reason) {
         if (!p.dismissedAt) data.dismissedAt = new Date();
         if (p.dismissReason !== reason) data.dismissReason = reason;
-      } else if (p.dismissReason) {
+      } else if (sortable && p.dismissReason) {
         data.dismissedAt = null;
         data.dismissReason = null;
       }

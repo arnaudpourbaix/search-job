@@ -23,6 +23,7 @@ import { useNavigate } from 'react-router'
 import { api } from '../api.ts'
 import { NextActionCell } from '../components/badges.tsx'
 import { InterviewSteps } from '../components/InterviewSteps.tsx'
+import { PlaceSummary } from '../components/PlaceSummary.tsx'
 import { LastContact, OpportunityName } from '../components/OpportunityParts.tsx'
 import { formatPay, isClosed, opportunityName, rowBackground } from '../format.ts'
 import { useCampaignSelection } from '../campaigns.ts'
@@ -120,15 +121,15 @@ function PipelineCard({
             {stages
               .filter((s) => s.id !== o.stage.id)
               .map((s) => (
-              <Menu.Item
-                key={s.id}
-                leftSection={<IconArrowsRightLeft size={14} />}
-                c={s.color === 'gray' ? undefined : `${s.color}.7`}
-                onClick={() => onMove(s)}
-              >
-                {s.label}
-              </Menu.Item>
-            ))}
+                <Menu.Item
+                  key={s.id}
+                  leftSection={<IconArrowsRightLeft size={14} />}
+                  c={s.color === 'gray' ? undefined : `${s.color}.7`}
+                  onClick={() => onMove(s)}
+                >
+                  {s.label}
+                </Menu.Item>
+              ))}
           </Menu.Dropdown>
         </Menu>
       </Group>
@@ -137,6 +138,7 @@ function PipelineCard({
           {[o.title, pay].filter(Boolean).join(' · ')}
         </Text>
       )}
+      <PlaceSummary location={o.location} transitMinutes={o.transitMinutes} />
       {o.interviews && (
         <Box mt={8}>
           <InterviewSteps progress={o.interviews} />
@@ -187,7 +189,9 @@ function Column({
         flexShrink: 0,
         borderRadius: 'var(--mantine-radius-md)',
         borderTop: `3px solid var(--mantine-color-${color}-6)`,
-        background: over ? `var(--mantine-color-${color}-light)` : 'var(--mantine-color-default-hover)',
+        background: over
+          ? `var(--mantine-color-${color}-light)`
+          : 'var(--mantine-color-default-hover)',
         outline: over ? `2px dashed var(--mantine-color-${color}-5)` : undefined,
         transition: 'background 120ms',
         minHeight: stacked ? undefined : 200,

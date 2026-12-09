@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { mapLimit } from '../common/map-limit.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 const API_URL = 'https://routes.googleapis.com/directions/v2:computeRoutes';
@@ -158,4 +159,24 @@ export class TransitTimes {
       return undefined;
     }
   }
+}
+
+/**
+ * Minutes de trajet depuis `home` vers chaque lieu (destinationOf), quelques calculs à la
+ * fois (ils sont gardés en base). Lieu absent de la table : calcul impossible pour
+ * l'instant (pas de clé, erreur de l'API). Sans départ ou sans clé : table vide.
+ */
+export async function transitByPlace(
+  transit: Pick<TransitTimes, 'enabled' | 'minutes'>,
+  userId: number,
+  home: string | null,
+  places: Iterable<string>,
+) {
+  const minutesOf = new Map<string, number | null>();
+  if (!home || !transit.enabled) return minutesOf;
+  await mapLimit([...new Set(places)], 4, async (place) => {
+    const minutes = await transit.minutes(userId, home, place);
+    if (minutes !== undefined) minutesOf.set(place, minutes);
+  });
+  return minutesOf;
 }

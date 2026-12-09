@@ -125,7 +125,9 @@ function InfoCard({ o }: { o: OpportunityDetail }) {
         <Field label="Durée">{o.duration}</Field>
         {/* Le lieu peut être une adresse complète : toute la largeur. */}
         <Box style={{ gridColumn: '1 / -1' }}>
-          <Field label="Lieu">{o.location && <PlaceLink place={o.location} />}</Field>
+          <Field label="Lieu">
+            {o.location && <PlaceLink place={o.location} transitMinutes={o.transitMinutes} />}
+          </Field>
         </Box>
         {/* Rarement renseignée : affichée seulement si elle l'est. */}
         {o.reference && <Field label="Référence de l'annonce">{o.reference}</Field>}
