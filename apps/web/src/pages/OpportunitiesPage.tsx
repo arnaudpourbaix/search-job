@@ -149,7 +149,11 @@ function OpportunityTable({
                 <Text size="xs" c="dimmed" lineClamp={1}>
                   {o.tags.join(', ')}
                 </Text>
-                <PlaceSummary location={o.location} transitMinutes={o.transitMinutes} />
+                <PlaceSummary
+                  location={o.location}
+                  transitMinutes={o.transitMinutes}
+                  transitTo={o.transitTo}
+                />
               </Table.Td>
               <Table.Td>
                 <Text size="sm">{formatPay(o) ?? '—'}</Text>
@@ -200,7 +204,11 @@ function OpportunityCards({
               {[o.title, formatPay(o)].filter(Boolean).join(' · ')}
             </Text>
           )}
-          <PlaceSummary location={o.location} transitMinutes={o.transitMinutes} />
+          <PlaceSummary
+            location={o.location}
+            transitMinutes={o.transitMinutes}
+            transitTo={o.transitTo}
+          />
           {o.interviews && (
             <Box mt={8}>
               <InterviewSteps progress={o.interviews} />

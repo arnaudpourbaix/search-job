@@ -1,6 +1,13 @@
 import { Anchor, Group, Text, Tooltip } from '@mantine/core'
 import { IconMapPin, IconTrain } from '@tabler/icons-react'
-import { formatMinutes, mapsSearchUrl, transitUrl, useHomeAddress, useHomeName } from '../maps.ts'
+import {
+  formatMinutes,
+  mapsSearchUrl,
+  transitColor,
+  transitUrl,
+  useHomeAddress,
+  useTransitHint,
+} from '../maps.ts'
 
 /**
  * Lieu ou adresse : ouvre Google Maps, avec un lien d'itinéraire en transports en
@@ -10,14 +17,17 @@ export function PlaceLink({
   place,
   size = 'sm',
   transitMinutes = null,
+  transitTo = null,
 }: {
   place: string
   size?: 'xs' | 'sm'
   /** Trajet calculé depuis l'adresse de départ, en minutes. */
   transitMinutes?: number | null
+  /** Destination du trajet quand ce n'est pas `place` (adresse de l'entreprise). */
+  transitTo?: string | null
 }) {
   const home = useHomeAddress()
-  const homeName = useHomeName()
+  const hint = useTransitHint(transitTo)
   const iconSize = size === 'xs' ? 12 : 14
   return (
     <Group gap="xs" wrap="wrap" component="span" style={{ display: 'inline-flex' }}>
@@ -33,7 +43,7 @@ export function PlaceLink({
       <Tooltip
         label={
           home
-            ? `En transports en commun depuis ${homeName}, un matin de semaine`
+            ? hint
             : 'En transports en commun depuis ta position (adresse de départ réglable dans les paramètres)'
         }
         multiline
@@ -41,7 +51,7 @@ export function PlaceLink({
         withArrow
       >
         <Anchor
-          href={transitUrl(place, home)}
+          href={transitUrl(transitTo ?? place, home)}
           target="_blank"
           rel="noreferrer"
           size={size}
@@ -53,7 +63,7 @@ export function PlaceLink({
             'Itinéraire'
           ) : (
             <>
-              <Text span inherit fw={600} c="var(--mantine-color-text)">
+              <Text span inherit fw={600} c={transitColor(transitMinutes)}>
                 {formatMinutes(transitMinutes)}
               </Text>{' '}
               · Itinéraire

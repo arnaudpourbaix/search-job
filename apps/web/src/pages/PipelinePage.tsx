@@ -138,7 +138,11 @@ function PipelineCard({
           {[o.title, pay].filter(Boolean).join(' · ')}
         </Text>
       )}
-      <PlaceSummary location={o.location} transitMinutes={o.transitMinutes} />
+      <PlaceSummary
+        location={o.location}
+        transitMinutes={o.transitMinutes}
+        transitTo={o.transitTo}
+      />
       {o.interviews && (
         <Box mt={8}>
           <InterviewSteps progress={o.interviews} />

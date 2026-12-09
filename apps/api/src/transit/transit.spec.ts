@@ -1,4 +1,9 @@
-import { destinationOf, formatMinutes, nextWorkdayMorning } from './transit.js';
+import {
+  destinationOf,
+  formatMinutes,
+  isHomeCity,
+  nextWorkdayMorning,
+} from './transit.js';
 
 describe('temps de trajet', () => {
   it('ignore les lieux trop vagues pour un itinéraire', () => {
@@ -9,6 +14,28 @@ describe('temps de trajet', () => {
     expect(destinationOf('france')).toBeNull();
     expect(destinationOf(null)).toBeNull();
     expect(destinationOf('')).toBeNull();
+  });
+
+  it('reconnaît la ville de départ, sans précision', () => {
+    const home = '12 rue Oberkampf, 75011 Paris';
+    expect(isHomeCity(home, 'Paris')).toBe(true);
+    expect(isHomeCity(home, 'paris')).toBe(true);
+    expect(isHomeCity(home, 'Ville de Paris')).toBe(true);
+    expect(isHomeCity(home, 'Paris et périphérie')).toBe(true);
+    expect(isHomeCity(home, 'Paris intra-muros')).toBe(true);
+    // Arrondissement, code postal : toujours la ville seule.
+    expect(isHomeCity(home, 'Paris 8e')).toBe(true);
+    expect(isHomeCity(home, '75008 Paris')).toBe(true);
+    expect(isHomeCity(home, 'Paris 13ème arrondissement')).toBe(true);
+    // Une rue, une autre ville : calculé.
+    expect(isHomeCity(home, '182 av. de France, 75013 Paris')).toBe(false);
+    expect(isHomeCity(home, 'Paris La Défense')).toBe(false);
+    expect(isHomeCity(home, 'Lyon')).toBe(false);
+    expect(isHomeCity('Saint-Denis', 'Saint Denis')).toBe(true);
+    expect(isHomeCity('Toulouse', 'Toulouse')).toBe(true);
+    // Une rue qui porte le nom d'une ville n'est pas la ville de départ.
+    expect(isHomeCity('12 rue de Lyon, 75012 Paris', 'Lyon')).toBe(false);
+    expect(isHomeCity('12 rue de Lyon, 75012 Paris', 'Paris 12e')).toBe(true);
   });
 
   it('écrit les durées en minutes ou en heures', () => {

@@ -107,7 +107,10 @@ n'est calculé qu'une fois, puis gardé en base. L'adresse de départ peut recev
 (« Domicile »), affiché à sa place dans les infobulles des trajets.
 
 - Le temps de trajet s'affiche dans la synthèse du repérage (🚆 « 1 h 10 »), et dans les
-  **pistes** : liste, pipeline et fiche (à côté du lien d'itinéraire), d'après leur lieu.
+  **pistes** : liste, pipeline et fiche (à côté du lien d'itinéraire). Pour une piste, la
+  destination est l'**adresse de l'entreprise** si elle est saisie (fiche Entreprises), sinon
+  le lieu de l'annonce.
+- Couleur du trajet : **vert** jusqu'à 15 min, **orange** de 16 à 30 min, **rouge** au-delà.
 - Il est calculé pour tous les repérages, même en piste ou écartés à la main (ceux-là ne
   sont pas triés). Un repérage reçu sans adresse de départ, sans clé ou pendant une panne de
   l'API Google reçoit son trajet au prochain affichage de la page Repérages.
@@ -116,6 +119,15 @@ n'est calculé qu'une fois, puis gardé en base. L'adresse de départ peut recev
 - Jamais écartés : les offres **full remote** (5 jours de télétravail), les posts **ajoutés
   avec le bouton** de l'extension, et les offres sans lieu ou au lieu trop vague (« France »,
   « Île-de-France », « Remote »…) ou sans itinéraire trouvé.
+- Une offre ne donne jamais l'adresse exacte de l'entreprise : un lieu dans la **ville de
+  départ** (« Paris », « Paris 8e », « 75013 Paris », « Ville de Paris », « Paris et
+  périphérie » depuis une adresse à Paris) n'a donc pas de trajet. Google le placerait au
+  centre de la ville, à quelques minutes, sans rapport avec le vrai lieu. L'offre n'est pas
+  écartée. La ville de départ est ce qui suit la dernière virgule de l'adresse
+  (« 12 rue de Lyon, 75012 Paris » → Paris). Une autre ville (« Paris La Défense »,
+  « Nanterre ») ou une adresse avec rue est calculée.
+- Pour une piste, l'adresse saisie de l'entreprise est exacte : le trajet est calculé même
+  dans la ville de départ.
 - Le tri se fait à l'arrivée du repérage, après **Analyser** (le lieu a pu changer), et sur
   tous les repérages sans piste quand l'adresse ou le maximum changent : un repérage écarté
   d'office revient à trier s'il ne dépasse plus. Un repérage écarté **à la main** n'est

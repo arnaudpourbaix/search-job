@@ -29,6 +29,7 @@ import { mapLimit } from '../common/map-limit.js';
 import {
   destinationOf,
   formatMinutes,
+  isHomeCity,
   transitByPlace,
   TransitTimes,
 } from '../transit/transit.js';
@@ -505,7 +506,8 @@ export class CapturesService {
 
   /**
    * Calcule le trajet des repérages qui ont un lieu mais pas encore de trajet (reçus
-   * avant la clé Google Maps ou l'adresse de départ, calcul alors impossible…).
+   * avant la clé Google Maps ou l'adresse de départ, calcul alors impossible…), et
+   * efface celui calculé vers le centre de la ville de départ (isHomeCity).
    */
   private async fillTransit(userId: number) {
     if (!this.transit.enabled) return;
@@ -513,15 +515,21 @@ export class CapturesService {
       where: { id: userId },
       select: { homeAddress: true },
     });
-    if (!user.homeAddress) return;
-    const missing = await this.prisma.capturedPost.findMany({
-      where: { userId, transitMinutes: null },
-      select: { id: true, extraction: true },
+    const home = user.homeAddress;
+    if (!home) return;
+    const posts = await this.prisma.capturedPost.findMany({
+      where: { userId },
+      select: { id: true, extraction: true, transitMinutes: true },
     });
-    const ids = missing
-      .filter((p) =>
-        destinationOf((p.extraction as Extraction | null)?.location),
-      )
+    const ids = posts
+      .filter((p) => {
+        const place = destinationOf(
+          (p.extraction as Extraction | null)?.location,
+        );
+        if (!place) return false;
+        // Sans trajet, ou trajet vers le centre de la ville de départ (sans valeur).
+        return p.transitMinutes === null ? true : isHomeCity(home, place);
+      })
       .map((p) => p.id);
     if (ids.length) await this.screen(userId, { id: { in: ids } });
   }

@@ -46,7 +46,7 @@ import {
   type Extraction,
 } from '../captures.ts'
 import { formatDay, localDay } from '../format.ts'
-import { formatMinutes, useTransitHint } from '../maps.ts'
+import { formatMinutes, transitColor, useTransitHint } from '../maps.ts'
 
 const STATUS_LABELS: Record<CaptureStatus, string> = {
   inbox: 'À trier',
@@ -170,11 +170,12 @@ function Synthesis({
         {e.location && <Fact icon={<IconMapPin size={size} color={color} />}>{e.location}</Fact>}
         {transitMinutes !== null && (
           <Tooltip label={transitHint}>
-            <div>
-              <Fact icon={<IconTrain size={size} color={color} />}>
+            <Group gap={4} wrap="nowrap" c={transitColor(transitMinutes)}>
+              <IconTrain size={size} />
+              <Text size="sm" fw={600}>
                 {formatMinutes(transitMinutes)}
-              </Fact>
-            </div>
+              </Text>
+            </Group>
           </Tooltip>
         )}
         {(e.tjmMin || e.tjmMax) && (

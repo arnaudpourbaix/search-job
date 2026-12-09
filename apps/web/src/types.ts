@@ -111,6 +111,8 @@ export type OpportunitySummary = {
   location: string | null
   /** Trajet en transports en commun depuis l'adresse de départ, en minutes (null : inconnu). */
   transitMinutes: number | null
+  /** Adresse de l'entreprise, quand c'est elle la destination du trajet (sinon le lieu). */
+  transitTo: string | null
   remoteDays: number | null
   salaryMin: number | null
   salaryMax: number | null

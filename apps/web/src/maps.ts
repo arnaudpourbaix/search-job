@@ -26,6 +26,11 @@ export function formatMinutes(minutes: number) {
   return h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`
 }
 
+/** Couleur d'un trajet : vert jusqu'à 15 min, orange jusqu'à 30, rouge au-delà. */
+export function transitColor(minutes: number) {
+  return minutes <= 15 ? 'green.7' : minutes <= 30 ? 'orange.7' : 'red.7'
+}
+
 /** Adresse de départ des itinéraires (paramètres), ou null. */
 export const useHomeAddress = () => useMe().data?.homeAddress ?? null
 
@@ -36,9 +41,10 @@ export function useHomeName() {
 }
 
 /** Infobulle d'un temps de trajet calculé depuis l'adresse de départ. */
-export function useTransitHint() {
+export function useTransitHint(to: string | null = null) {
   const name = useHomeName()
-  return `En transports en commun depuis ${name ?? "l'adresse de départ"}, un matin de semaine`
+  const from = `depuis ${name ?? "l'adresse de départ"}`
+  return `En transports en commun ${from}${to ? ` jusqu'à ${to}` : ''}, un matin de semaine`
 }
 
 export type Itinerary = Partial<

@@ -41,6 +41,45 @@ export function destinationOf(location: string | null | undefined) {
   return VAGUE.has(fold(place)) ? null : place;
 }
 
+/**
+ * Lieu qui ne précise rien de plus que la ville de l'adresse de départ : « Paris »,
+ * « Paris 8e », « 75013 Paris », « Ville de Paris », « Paris et périphérie » depuis
+ * « 12 rue X, 75011 Paris ». Une offre ne donne jamais l'adresse exacte : Google
+ * placerait le lieu au centre de la ville, et le trajet (quelques minutes) ne dirait
+ * rien du vrai lieu. Une adresse avec rue, ou une autre ville (« Paris La Défense »),
+ * se calcule.
+ */
+export function isHomeCity(home: string, place: string) {
+  const city = cityOf(place);
+  if (!city) return false;
+  // Ville de l'adresse : après la dernière virgule (« 12 rue de Lyon, 75012 Paris »).
+  const comma = home.lastIndexOf(',');
+  return comma >= 0
+    ? cityOf(home.slice(comma + 1)) === city
+    : ` ${fold(home)} `.includes(` ${city} `);
+}
+
+/** Nom de ville seul : sans code postal, arrondissement ni « ville de », « et périphérie ». */
+function cityOf(place: string) {
+  return (
+    fold(place)
+      // « 75013 », « 8e », « 13eme arrondissement ».
+      .replace(/(^| )\d{5}(?= |$)/g, ' ')
+      .replace(
+        /(^| )\d{1,2} ?(e|er|eme|ieme)?( arr(ondissement)?)?(?= |$)/g,
+        ' ',
+      )
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/^(ville|commune|agglomeration|region|secteur) (de |d )?/, '')
+      .replace(
+        / (et )?(sa |ses )?(peripherie|proche banlieue|petite couronne|banlieue|alentours|environs|agglomeration|region|metropole|centre|intra muros|centre ville)$/,
+        '',
+      )
+      .trim()
+  );
+}
+
 /** « 45 min », « 1 h 05 ». */
 export function formatMinutes(minutes: number) {
   const h = Math.floor(minutes / 60);
@@ -163,18 +202,25 @@ export class TransitTimes {
 
 /**
  * Minutes de trajet depuis `home` vers chaque lieu (destinationOf), quelques calculs à la
- * fois (ils sont gardés en base). Lieu absent de la table : calcul impossible pour
- * l'instant (pas de clé, erreur de l'API). Sans départ ou sans clé : table vide.
+ * fois (ils sont gardés en base). Ville de départ seule (isHomeCity) : null, trajet
+ * inconnu, sauf pour une adresse exacte (`exact` : adresse saisie de l'entreprise).
+ * Lieu absent de la table : calcul impossible pour l'instant (pas de clé, erreur de
+ * l'API). Sans départ ou sans clé : table vide.
  */
 export async function transitByPlace(
   transit: Pick<TransitTimes, 'enabled' | 'minutes'>,
   userId: number,
   home: string | null,
   places: Iterable<string>,
+  exact: ReadonlySet<string> = new Set(),
 ) {
   const minutesOf = new Map<string, number | null>();
   if (!home || !transit.enabled) return minutesOf;
   await mapLimit([...new Set(places)], 4, async (place) => {
+    if (!exact.has(place) && isHomeCity(home, place)) {
+      minutesOf.set(place, null);
+      return;
+    }
     const minutes = await transit.minutes(userId, home, place);
     if (minutes !== undefined) minutesOf.set(place, minutes);
   });

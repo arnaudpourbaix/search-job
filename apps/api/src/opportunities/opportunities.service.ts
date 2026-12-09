@@ -52,7 +52,10 @@ import type {
 
 const MISSING_PARTY = "Renseigner au moins l'entreprise ou l'intermédiaire.";
 
-const companyRef = { select: { id: true, name: true } } as const;
+/** L'adresse de l'entreprise sert de destination au trajet (voir transitOf). */
+const companyRef = {
+  select: { id: true, name: true, address: true },
+} as const;
 /** L'intermédiaire s'affiche avec son type, porté par l'entreprise. */
 const intermediaryRef = {
   select: { id: true, name: true, intermediaryType: true },
@@ -170,6 +173,19 @@ function contactSummary(o: FollowUpSource, settings: FollowUpSettings) {
   };
 }
 
+type TransitSource = {
+  location: string | null;
+  company: { address: string | null } | null;
+};
+
+/** Adresse saisie de l'entreprise (lieu exact), ou null. */
+const companyAddress = (o: TransitSource) =>
+  o.company?.address?.trim().replace(/\s+/g, ' ') || null;
+
+/** Destination du trajet d'une piste : adresse de l'entreprise, sinon lieu de l'annonce. */
+const destination = (o: TransitSource) =>
+  companyAddress(o) ?? destinationOf(o.location);
+
 @Injectable()
 export class OpportunitiesService {
   constructor(
@@ -178,23 +194,32 @@ export class OpportunitiesService {
   ) {}
 
   /**
-   * Temps de trajet en transports en commun depuis l'adresse de départ, par lieu de
-   * piste (minutes, null : inconnu ou sans itinéraire). Calculé une fois par lieu.
+   * Trajet en transports en commun depuis l'adresse de départ, par piste. Destination :
+   * l'adresse saisie de l'entreprise, toujours calculée ; sinon le lieu de l'annonce,
+   * sans trajet s'il ne précise rien de plus que la ville de départ (isHomeCity).
+   * `transitTo` : l'adresse de l'entreprise quand c'est elle la destination.
    */
-  private async transitOf(userId: number, locations: (string | null)[]) {
+  private async transitOf(userId: number, pistes: TransitSource[]) {
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
       select: { homeAddress: true },
     });
+    const exact = new Set(
+      pistes.map(companyAddress).filter((a): a is string => !!a),
+    );
     const minutesOf = await transitByPlace(
       this.transit,
       userId,
       user.homeAddress,
-      locations.map(destinationOf).filter((d): d is string => !!d),
+      pistes.map(destination).filter((d): d is string => !!d),
+      exact,
     );
-    return (location: string | null) => {
-      const place = destinationOf(location);
-      return place ? (minutesOf.get(place) ?? null) : null;
+    return (o: TransitSource) => {
+      const place = destination(o);
+      return {
+        transitMinutes: place ? (minutesOf.get(place) ?? null) : null,
+        transitTo: companyAddress(o),
+      };
     };
   }
 
@@ -234,10 +259,7 @@ export class OpportunitiesService {
       }),
       this.settings(userId),
     ]);
-    const transitMinutes = await this.transitOf(
-      userId,
-      rows.map((o) => o.location),
-    );
+    const transitOf = await this.transitOf(userId, rows);
     const duplicated = new Set(
       companyCounts
         .filter((c) => c._count._all > 1)
@@ -252,7 +274,7 @@ export class OpportunitiesService {
       platform: o.platform,
       contractType: o.contractType,
       location: o.location,
-      transitMinutes: transitMinutes(o.location),
+      ...transitOf(o),
       remoteDays: o.remoteDays,
       salaryMin: o.salaryMin,
       salaryMax: o.salaryMax,
@@ -297,9 +319,9 @@ export class OpportunitiesService {
       },
     });
     if (!o) throw new NotFoundException(`Piste ${id} introuvable`);
-    const [settings, transitMinutes] = await Promise.all([
+    const [settings, transitOf] = await Promise.all([
       this.settings(userId),
-      this.transitOf(userId, [o.location]),
+      this.transitOf(userId, [o]),
     ]);
 
     // Même entreprise proposée sur plusieurs pistes (ex. par deux intermédiaires).
@@ -312,7 +334,7 @@ export class OpportunitiesService {
     const openActions = o.actions.filter((a) => !a.doneAt);
     return {
       ...o,
-      transitMinutes: transitMinutes(o.location),
+      ...transitOf(o),
       contacts: o.contacts.map((c) => c.contact),
       campaign: formatCampaign(o.campaign),
       tags: o.tags.map((t) => t.name),
