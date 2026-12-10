@@ -360,7 +360,8 @@ export class CapturesService {
    * plus, toutes offres et tous utilisateurs confondus (même adresse IP) ; un appel trop
    * tôt ne réserve rien. Un refus de LinkedIn suspend toute lecture (30 min, puis 1 h) ;
    * au troisième refus de suite, toutes les offres en attente passent à trier avec les
-   * infos du mail.
+   * infos du mail. Une offre écartée (d'office avec les infos du mail, ou à la main) n'est
+   * pas lue : sa page le sera si elle est remise à trier.
    */
   private async claimNextPage(userId?: number): Promise<ClaimedPage | null> {
     const now = new Date();
@@ -373,7 +374,7 @@ export class CapturesService {
       const last = _max.pageCheckedAt;
       if (last && now.getTime() - last.getTime() < PAGE_INTERVAL) return null;
       const post = await tx.capturedPost.findFirst({
-        where: { pageStatus: 'pending', userId },
+        where: { pageStatus: 'pending', dismissedAt: null, userId },
         // Les offres les plus récentes d'abord.
         orderBy: { firstSeenAt: 'desc' },
         select: CLAIM_SELECT,
@@ -454,9 +455,10 @@ export class CapturesService {
       if (attempts >= PAGE_MAX_ATTEMPTS) {
         // LinkedIn refuse de façon répétée : toutes les offres en attente passent à trier
         // avec les infos du mail, au lieu d'attendre des heures. Les suivantes seront
-        // retentées à leur arrivée.
+        // retentées à leur arrivée. Les offres écartées restent en attente : remises à
+        // trier, elles seront lues.
         const { count } = await this.prisma.capturedPost.updateMany({
-          where: { pageStatus: 'pending' },
+          where: { pageStatus: 'pending', dismissedAt: null },
           data: { pageStatus: 'failed' },
         });
         this.logger.warn(

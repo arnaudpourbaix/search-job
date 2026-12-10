@@ -54,7 +54,13 @@ de l'offre** (sans connexion), **une page toutes les 2 à 6 minutes**, au hasard
 offres confondues, pour que le trafic reste celui d'une personne qui consulte des offres :
 pas à la seconde près, avec les en-têtes de Chrome, et pas la nuit (lecture de 8 h à 23 h,
 heure de Paris). Pendant l'attente, l'offre est
-dans l'onglet **En attente** (badge « Lecture de l'offre… ») ; une fois lue, elle passe à trier. La page complète la synthèse : intitulé exact, société, lieu,
+dans l'onglet **En attente** (badge « Lecture de l'offre… ») ; une fois lue, elle passe à trier.
+
+Une offre déjà écartée avec les infos du mail (trajet, mot exclu, pas de télétravail), ou
+écartée à la main, n'est **pas lue** : autant de lectures en moins pour LinkedIn. Remise à
+trier, elle passe dans **En attente** et sa page est lue.
+
+La page complète la synthèse : intitulé exact, société, lieu,
 contrat, technos, télétravail cité dans la description, la **fourchette de salaires** que
 LinkedIn affiche (« 60 000,00 €/an - 65 000,00 €/an » → 60–65 k€/an ; un montant par mois
 compte 12 mois, un montant par jour est un TJM), qui prime sur celle du mail, et le **nombre

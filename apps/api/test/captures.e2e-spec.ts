@@ -609,6 +609,8 @@ TJM : 600-700 €
           pageStatus: 'pending',
           pageAttempts: 0,
           pageCheckedAt: new Date(Date.now() - ago),
+          dismissedAt: null,
+          dismissReason: null,
         },
       });
     };
@@ -652,6 +654,23 @@ TJM : 600-700 €
       await onlyPending(10_000);
       expect(await readNext()).toBe('idle');
       expect((await offer()).pageStatus).toBe('pending');
+    });
+
+    it('ne lit pas la page d’une offre écartée, sauf remise à trier', async () => {
+      await onlyPending();
+      await prisma.capturedPost.updateMany({
+        where: { externalId: `job:${ID}` },
+        data: { dismissedAt: new Date(), dismissReason: 'Pas de télétravail' },
+      });
+      jobPages.set(ID, page);
+      expect(await readNext()).toBe('idle');
+      expect((await offer()).pageStatus).toBe('pending');
+
+      await prisma.capturedPost.updateMany({
+        where: { externalId: `job:${ID}` },
+        data: { dismissedAt: null, dismissReason: null },
+      });
+      expect(await readNext()).toBe('done');
     });
 
     it('suspend la lecture après un refus, puis abandonne au troisième', async () => {
