@@ -127,16 +127,26 @@ const remoteOf = (e: Extraction) =>
         : `${e.remoteDays} j/sem de télétravail`
     : e.remote
 
-function Fact({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+function Fact({
+  icon,
+  strong,
+  children,
+}: {
+  icon: ReactNode
+  /** Info qui décide (TJM, lieu) : plus grande, en gras. */
+  strong?: boolean
+  children: ReactNode
+}) {
   return (
     <Group gap={4} wrap="nowrap">
       {icon}
-      <Text size="sm">{children}</Text>
+      <Text size={strong ? 'md' : 'sm'} fw={strong ? 600 : undefined}>
+        {children}
+      </Text>
     </Group>
   )
 }
 
-/** Synthèse de l'offre : ce qu'il faut savoir avant d'ouvrir le post. */
 /** Minuscules sans accents, pour comparer une techno aux mots exclus. */
 const fold = (s: string) =>
   s
@@ -180,18 +190,19 @@ function Techs({ techs, optional }: { techs: string[]; optional: string[] }) {
   )
 }
 
+/**
+ * Synthèse de l'offre, sous l'intitulé : d'abord ce qui décide (contrat, TJM ou salaire,
+ * lieu et trajet), puis le reste en plus discret, et les technos.
+ */
 function Synthesis({
   e,
   optionalTechs,
   transitMinutes,
-  url,
 }: {
   e: Extraction
   /** Technos citées seulement comme optionnelles ou en exemple. */
   optionalTechs: string[]
   transitMinutes: number | null
-  /** Page d'origine : l'intitulé y mène. */
-  url: string
 }) {
   const size = 15
   const transitHint = useTransitHint()
@@ -199,35 +210,36 @@ function Synthesis({
   const contact = [e.contactName, e.contactEmail, e.contactPhone].filter(Boolean).join(' · ')
   return (
     <Stack gap={6} mb="xs">
-      {(e.title || e.contractType) && (
-        <Group gap="xs">
-          {e.title && (
-            <Anchor href={url} target="_blank" rel="noreferrer" fw={600} c="inherit">
-              {e.title}
-            </Anchor>
-          )}
-          {e.contractType && (
-            <Badge size="sm" variant="outline">
-              {e.contractType}
-            </Badge>
-          )}
-        </Group>
-      )}
       <Group gap="md">
-        {e.location && <Fact icon={<IconMapPin size={size} color={color} />}>{e.location}</Fact>}
+        {e.contractType && (
+          <Badge size="lg" variant="filled" color="dark">
+            {e.contractType}
+          </Badge>
+        )}
+        {(e.tjmMin || e.tjmMax) && (
+          <Fact strong icon={<IconCurrencyEuro size={size} color={color} />}>
+            {formatTjm(e)}
+          </Fact>
+        )}
+        {(e.salaryMin || e.salaryMax) && (
+          <Fact strong icon={<IconCurrencyEuro size={size} color={color} />}>
+            {formatSalary(e)}
+          </Fact>
+        )}
+        {e.location && (
+          <Fact strong icon={<IconMapPin size={size} color={color} />}>
+            {e.location}
+          </Fact>
+        )}
         {transitMinutes !== null && (
           <Tooltip label={transitHint}>
             <div>
-              <TransitBadge minutes={transitMinutes} />
+              <TransitBadge minutes={transitMinutes} size="md" />
             </div>
           </Tooltip>
         )}
-        {(e.tjmMin || e.tjmMax) && (
-          <Fact icon={<IconCurrencyEuro size={size} color={color} />}>{formatTjm(e)}</Fact>
-        )}
-        {(e.salaryMin || e.salaryMax) && (
-          <Fact icon={<IconCurrencyEuro size={size} color={color} />}>{formatSalary(e)}</Fact>
-        )}
+      </Group>
+      <Group gap="md">
         {remoteOf(e) && <Fact icon={<IconHome size={size} color={color} />}>{remoteOf(e)}</Fact>}
         {e.duration && <Fact icon={<IconClock size={size} color={color} />}>{e.duration}</Fact>}
         {e.start && <Fact icon={<IconCalendar size={size} color={color} />}>{e.start}</Fact>}
@@ -269,21 +281,30 @@ function CaptureCard({
     <Card withBorder>
       <Group justify="space-between" align="flex-start" wrap="nowrap" mb="xs">
         <div>
-          <Group gap={6}>
+          <Group gap={6} wrap="nowrap">
             {c.starred && (
               <Tooltip label="Ajouté avec le bouton de l'extension">
-                <IconStarFilled size={14} color="var(--mantine-color-yellow-6)" />
+                <IconStarFilled size={16} color="var(--mantine-color-yellow-6)" />
               </Tooltip>
             )}
-            {c.authorUrl ? (
-              <Anchor href={c.authorUrl} target="_blank" rel="noreferrer" fw={600}>
-                {c.author ?? `Offre ${c.source}`}
-              </Anchor>
-            ) : (
-              <Text fw={600}>{c.author ?? `Offre ${c.source}`}</Text>
-            )}
+            <Anchor href={c.url} target="_blank" rel="noreferrer" fw={700} size="lg" c="inherit">
+              {c.extraction?.title ?? c.author ?? `Offre ${c.source}`}
+            </Anchor>
           </Group>
-          {c.authorTitle && (
+          {/* L'auteur du post, en second : la page entreprise ou la recruteuse. */}
+          {c.extraction?.title && c.author && (
+            <Text size="xs" c="dimmed" lineClamp={1}>
+              {c.authorUrl ? (
+                <Anchor href={c.authorUrl} target="_blank" rel="noreferrer" size="xs" c="dimmed">
+                  {c.author}
+                </Anchor>
+              ) : (
+                c.author
+              )}
+              {c.authorTitle && ` · ${c.authorTitle}`}
+            </Text>
+          )}
+          {!c.extraction?.title && c.authorTitle && (
             <Text size="sm" c="dimmed" lineClamp={1}>
               {c.authorTitle}
             </Text>
@@ -315,7 +336,6 @@ function CaptureCard({
           e={c.extraction}
           optionalTechs={c.optionalTechs ?? []}
           transitMinutes={c.transitMinutes}
-          url={c.url}
         />
       )}
 
