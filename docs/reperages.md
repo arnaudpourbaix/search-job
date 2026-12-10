@@ -117,6 +117,12 @@ Les technos s'affichent sur deux lignes :
 Une techno de tes mots exclus est en **rouge**. Une techno nommée autrement par Claude, et
 introuvable telle quelle dans le texte, est classée exigée.
 
+Le **client**, quand l'offre le nomme, est mis en avant sous l'intitulé (pastille violette).
+À côté apparaissent les **pistes** dont c'est l'entreprise (avec leur étape, un clic les
+ouvre) et le nombre d'**autres repérages** à trier chez ce même client (leurs intitulés au
+survol). Le nom est comparé sans tenir compte de la casse : « Crédit Agricole » et « crédit
+agricole » sont le même client, mais pas « Crédit Agricole CIB ».
+
 ## Tri par temps de trajet
 
 Dans **Paramètres → Itinéraires et tri des repérages**, le **trajet maximum** (en minutes) écarte d'office les offres

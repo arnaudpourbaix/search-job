@@ -105,6 +105,9 @@ const statusFilter: Record<CaptureStatus, Prisma.CapturedPostWhereInput> = {
   linked: { opportunityId: { not: null } },
 };
 
+/** Nom de client comparable : la casse et les espaces autour ne comptent pas. */
+const clientKey = (name: string) => name.trim().toLowerCase();
+
 const uniqueKeywords = (keywords: string[] = []) => [
   ...new Set(keywords.map((k) => k.trim().toLowerCase()).filter(Boolean)),
 ];
@@ -547,14 +550,88 @@ export class CapturesService {
       orderBy: [{ starred: 'desc' }, { lastSeenAt: 'desc' }],
       take: LIST_LIMIT,
     });
+    const sameClient = await this.sameClient(
+      userId,
+      posts.map((p) => (p.extraction as Extraction | null)?.client),
+    );
     // Ce que l'offre exige ou cite comme optionnel, visible d'un coup d'œil.
     return posts.map((p) => {
       const e = p.extraction as Extraction | null;
+      const same = e?.client ? sameClient.get(clientKey(e.client)) : undefined;
       return {
         ...p,
         optionalTechs: e ? optionalTechs(e.techs ?? [], e.title, p.text) : [],
+        // Le client revient souvent d'une offre à l'autre : ses autres repérages et pistes.
+        sameClient: same && {
+          captures: same.captures.filter((c) => c.id !== p.id),
+          opportunities: same.opportunities.filter(
+            (o) => o.id !== p.opportunityId,
+          ),
+        },
       };
     });
+  }
+
+  /**
+   * Par client (clientKey) : repérages encore à trier et pistes dont c'est l'entreprise.
+   */
+  private async sameClient(
+    userId: number,
+    clients: (string | null | undefined)[],
+  ) {
+    const keys = [
+      ...new Set(clients.filter((c): c is string => !!c).map(clientKey)),
+    ].filter(Boolean);
+    const byClient = new Map<
+      string,
+      {
+        captures: { id: number; title: string | null }[];
+        opportunities: {
+          id: number;
+          title: string | null;
+          stage: string;
+          color: string;
+        }[];
+      }
+    >(keys.map((k) => [k, { captures: [], opportunities: [] }]));
+    if (keys.length === 0) return byClient;
+    const [captures, opportunities] = await Promise.all([
+      this.prisma.$queryRaw<
+        { id: number; title: string | null; client: string }[]
+      >`
+        SELECT id, extraction->>'title' AS title, extraction->>'client' AS client
+        FROM "CapturedPost"
+        WHERE "userId" = ${userId} AND "dismissedAt" IS NULL AND "opportunityId" IS NULL
+          AND lower(trim(extraction->>'client')) = ANY(${keys})
+        ORDER BY "lastSeenAt" DESC`,
+      this.prisma.opportunity.findMany({
+        where: {
+          userId,
+          company: {
+            OR: keys.map((k) => ({ name: { equals: k, mode: 'insensitive' } })),
+          },
+        },
+        select: {
+          id: true,
+          title: true,
+          company: { select: { name: true } },
+          stage: { select: { label: true, color: true } },
+        },
+        orderBy: { updatedAt: 'desc' },
+      }),
+    ]);
+    for (const c of captures)
+      byClient
+        .get(clientKey(c.client))
+        ?.captures.push({ id: c.id, title: c.title });
+    for (const o of opportunities)
+      byClient.get(clientKey(o.company!.name))?.opportunities.push({
+        id: o.id,
+        title: o.title,
+        stage: o.stage.label,
+        color: o.stage.color,
+      });
+    return byClient;
   }
 
   /**

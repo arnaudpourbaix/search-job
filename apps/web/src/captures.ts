@@ -58,6 +58,16 @@ export type Capture = {
   opportunity: { id: number; title: string | null } | null
   /** Technos citées seulement comme optionnelles ou en exemple (« Python is a plus »). */
   optionalTechs?: string[]
+  /** Autres repérages à trier et pistes chez le même client (s'il est connu). */
+  sameClient?: {
+    captures: { id: number; title: string | null }[]
+    opportunities: {
+      id: number
+      title: string | null
+      stage: string
+      color: string
+    }[]
+  }
 }
 
 export type CaptureStatus = 'inbox' | 'pending' | 'starred' | 'dismissed' | 'linked'

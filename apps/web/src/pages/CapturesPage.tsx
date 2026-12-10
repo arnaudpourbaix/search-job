@@ -243,10 +243,8 @@ function Synthesis({
         {remoteOf(e) && <Fact icon={<IconHome size={size} color={color} />}>{remoteOf(e)}</Fact>}
         {e.duration && <Fact icon={<IconClock size={size} color={color} />}>{e.duration}</Fact>}
         {e.start && <Fact icon={<IconCalendar size={size} color={color} />}>{e.start}</Fact>}
-        {(e.intermediary || e.client) && (
-          <Fact icon={<IconBuilding size={size} color={color} />}>
-            {[e.intermediary, e.client && `client ${e.client}`].filter(Boolean).join(' · ')}
-          </Fact>
+        {e.intermediary && e.intermediary !== e.client && (
+          <Fact icon={<IconBuilding size={size} color={color} />}>{e.intermediary}</Fact>
         )}
         {contact && <Fact icon={<IconUser size={size} color={color} />}>{contact}</Fact>}
         {e.applicants && (
@@ -259,6 +257,55 @@ function Synthesis({
       </Group>
       {e.techs.length > 0 && <Techs techs={e.techs} optional={optionalTechs} />}
     </Stack>
+  )
+}
+
+/**
+ * Client final, quand l'offre le nomme : info capitale, en vedette sous l'intitulé, avec
+ * les pistes et les autres repérages chez lui.
+ */
+function ClientLine({ client, same }: { client: string; same: Capture['sameClient'] }) {
+  const others = same?.captures ?? []
+  return (
+    <Group gap={6} mt={6}>
+      <Badge
+        size="lg"
+        variant="light"
+        color="grape"
+        tt="none"
+        leftSection={<IconBuilding size={16} />}
+      >
+        Client : {client}
+      </Badge>
+      {same?.opportunities.map((o) => (
+        <Tooltip key={o.id} label={`Piste chez ce client, étape « ${o.stage} »`}>
+          <Badge
+            component={Link}
+            to={`/pistes/${o.id}`}
+            size="lg"
+            variant="outline"
+            color={o.color}
+            tt="none"
+            style={{ cursor: 'pointer' }}
+          >
+            Piste : {o.title ?? `n° ${o.id}`} · {o.stage}
+          </Badge>
+        </Tooltip>
+      ))}
+      {others.length > 0 && (
+        <Tooltip
+          multiline
+          maw={400}
+          label={others.map((c) => c.title ?? `Repérage n° ${c.id}`).join(' · ')}
+        >
+          <Badge size="lg" variant="outline" color="grape" tt="none">
+            {others.length > 1
+              ? `${others.length} autres repérages chez ce client`
+              : '1 autre repérage chez ce client'}
+          </Badge>
+        </Tooltip>
+      )}
+    </Group>
   )
 }
 
@@ -309,6 +356,7 @@ function CaptureCard({
               {c.authorTitle}
             </Text>
           )}
+          {c.extraction?.client && <ClientLine client={c.extraction.client} same={c.sameClient} />}
         </div>
         <Stack gap={4} align="flex-end">
           <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
