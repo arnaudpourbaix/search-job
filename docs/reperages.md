@@ -53,9 +53,11 @@ Le mail ne donne ni description ni nombre de candidats : l'API lit ensuite la **
 de l'offre** (sans connexion), **une page par minute au plus**, toutes offres confondues, pour
 que le trafic reste celui d'une personne qui consulte des offres. Pendant l'attente, l'offre est
 dans l'onglet **En attente** (badge « Lecture de l'offre… ») ; une fois lue, elle passe à trier. La page complète la synthèse : intitulé exact, société, lieu,
-contrat, technos, télétravail cité dans la description, et le **nombre de candidats** (« 68
-candidats », « Plus de 100 candidats »), affiché dans la synthèse ; la description s'ajoute au
-texte du post. Une offre reçue à nouveau par mail est relue, pour mettre à jour ce nombre.
+contrat, technos, télétravail cité dans la description, la **fourchette de salaires** que
+LinkedIn affiche (« 60 000,00 €/an - 65 000,00 €/an » → 60–65 k€/an ; un montant par mois
+compte 12 mois, un montant par jour est un TJM), qui prime sur celle du mail, et le **nombre
+de candidats** (« 68 candidats », « Plus de 100 candidats »), affiché dans la synthèse ; la
+description s'ajoute au texte du post. Une offre reçue à nouveau par mail est relue, pour mettre à jour ce nombre.
 
 - Les pages sont lues **depuis ton poste**, pendant qu'il tourne :
 

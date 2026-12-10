@@ -444,9 +444,19 @@ export class CapturesService {
 
     const { page } = result;
     const previous = (next.extraction ?? {}) as Partial<Extraction>;
-    // La page prime sur le mail pour l'intitulé, la société et le lieu ; elle complète le reste.
+    // La page prime sur le mail pour l'intitulé, la société, le lieu et la fourchette de
+    // rémunération ; elle complète le reste.
+    const pay = page.extraction.salaryMin
+      ? {
+          salaryMin: page.extraction.salaryMin,
+          salaryMax: page.extraction.salaryMax,
+        }
+      : page.extraction.tjmMin
+        ? { tjmMin: page.extraction.tjmMin, tjmMax: page.extraction.tjmMax }
+        : {};
     const extraction = {
       ...completeWith(previous, page.extraction),
+      ...pay,
       title: page.extraction.title ?? previous.title ?? null,
       client: page.extraction.client ?? previous.client ?? null,
       location: page.extraction.location ?? previous.location ?? null,

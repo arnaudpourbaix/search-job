@@ -2,8 +2,39 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   linkedInPageResult,
+  parseCompensation,
   parseLinkedInJobPage,
 } from './linkedin-job-page.js';
+
+describe('parseCompensation', () => {
+  it.each([
+    ['60 000,00 €/an - 65 000,00 €/an', 60000, 65000],
+    ['€60,000.00/yr - €65,000.00/yr', 60000, 65000],
+    ['60K € par an - 65K € par an', 60000, 65000],
+    ['55 000,00 €/an', 55000, 55000],
+    ['4 000,00 €/mois - 5 000,00 €/mois', 48000, 60000],
+  ])('%s → salaire', (text, min, max) => {
+    expect(parseCompensation(text)).toMatchObject({
+      salaryMin: min,
+      salaryMax: max,
+    });
+  });
+
+  it('un montant par jour est un TJM', () => {
+    expect(parseCompensation('500,00 €/jour - 600,00 €/jour')).toMatchObject({
+      tjmMin: 500,
+      tjmMax: 600,
+      salaryMin: null,
+    });
+  });
+
+  it.each(['25,00 €/h - 30,00 €/h', '$90,000.00/yr', '60 €/an'])(
+    '%s → rien',
+    (text) => {
+      expect(parseCompensation(text)).toBeNull();
+    },
+  );
+});
 
 describe('parseLinkedInJobPage', () => {
   // Vraie réponse de jobs-guest/jobs/api/jobPosting/4491573374 (déc. 2026).
@@ -35,6 +66,23 @@ describe('parseLinkedInJobPage', () => {
     expect(
       parseLinkedInJobPage('<html><title>Connexion</title></html>'),
     ).toBeNull();
+  });
+
+  it('lit la fourchette de salaires', () => {
+    // Vraie réponse de jobs-guest/jobs/api/jobPosting/4496178123 (déc. 2026).
+    const page = parseLinkedInJobPage(
+      readFileSync(
+        join(import.meta.dirname, 'fixtures', 'linkedin-job-page-salary.html'),
+        'utf8',
+      ),
+    )!;
+    expect(page.extraction).toMatchObject({
+      title: 'TECH LEAD FULL STACK JAVA & IA',
+      salaryMin: 60000,
+      salaryMax: 65000,
+    });
+    // Pas de fourchette sur la page : rien.
+    expect(parseLinkedInJobPage(html)!.extraction.salaryMin).toBeUndefined();
   });
 
   it('distingue « Plus de 100 candidats » du lieu', () => {

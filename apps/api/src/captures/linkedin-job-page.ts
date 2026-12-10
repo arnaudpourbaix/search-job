@@ -61,6 +61,48 @@ export const withoutGender = (title: string) =>
     .replace(/\s*[-–]?\s*\(?\b[HFX](?:\s*\/\s*[HFX]){1,2}\b\)?\s*$/i, '')
     .trim();
 
+/** « 60 000,00 € », « €60,000.00 », « 60K € » → 60000. */
+function amount(text: string): number | null {
+  const m = text.match(/(\d[\d\s  .,]*)(k)?/i);
+  if (!m) return null;
+  const digits = m[1]
+    .replace(/[\s  ]/g, '')
+    .replace(/[.,]\d{1,2}$/, '') // centimes
+    .replace(/[.,]/g, '');
+  const value = Number(digits) * (m[2] ? 1000 : 1);
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+/**
+ * Fourchette de rémunération de la page (« 60 000,00 €/an - 65 000,00 €/an ») : salaire
+ * annuel (un montant mensuel compte 12 mois), ou TJM pour un montant par jour.
+ */
+export function parseCompensation(
+  text: string,
+): Pick<Extraction, 'tjmMin' | 'tjmMax' | 'salaryMin' | 'salaryMax'> | null {
+  if (!/€|eur/i.test(text)) return null;
+  const values = text
+    .split(/\s[-–]\s/)
+    .map(amount)
+    .filter((v): v is number => v !== null);
+  if (!values.length) return null;
+  const [min, max] = [Math.min(...values), Math.max(...values)];
+  const unit = text.toLowerCase();
+  if (/\/\s*(jour|j|day)\b|par jour|per day/.test(unit)) {
+    return min >= 150 && max <= 3000
+      ? { tjmMin: min, tjmMax: max, salaryMin: null, salaryMax: null }
+      : null;
+  }
+  if (/\/\s*(h|heure|hr|hour)\b|par heure|per hour/.test(unit)) return null;
+  const factor = /\/\s*(mois|mo|month)\b|par mois|per month/.test(unit)
+    ? 12
+    : 1;
+  const [yearMin, yearMax] = [min * factor, max * factor];
+  return yearMin >= 10000 && yearMax <= 500000
+    ? { tjmMin: null, tjmMax: null, salaryMin: yearMin, salaryMax: yearMax }
+    : null;
+}
+
 /** Infos d'une page d'offre (réponse de jobs-guest/jobs/api/jobPosting/<id>). */
 export function parseLinkedInJobPage(html: string): LinkedInJobPage | null {
   const title = byClass(html, 'topcard__title')[0];
@@ -76,6 +118,9 @@ export function parseLinkedInJobPage(html: string): LinkedInJobPage | null {
       .find((b) => !/candidat|applicant/i.test(b))
       ?.replace(/(,\s*(Île-de-France|France))+$/i, '') ?? null;
   const posted = byClass(html, 'posted-time-ago__text')[0] ?? null;
+  // Fourchette affichée par LinkedIn (« Fourchette de salaires de base »).
+  const salary = byClass(html, 'compensation__salary')[0];
+  const compensation = salary ? parseCompensation(salary) : null;
 
   // Critères : « Type d’emploi : Temps plein », « Niveau hiérarchique : Cadre ».
   const headers = byClass(html, 'description__job-criteria-subheader', true);
@@ -118,6 +163,7 @@ export function parseLinkedInJobPage(html: string): LinkedInJobPage | null {
       techs: rules.techs,
       contactEmail: rules.contactEmail,
       contactPhone: rules.contactPhone,
+      ...compensation,
     },
     applicants,
     posted,
