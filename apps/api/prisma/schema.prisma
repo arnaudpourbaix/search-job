@@ -137,6 +137,9 @@ model Company {
   createdAt DateTime @default(now())
   /// Type d'intermédiaire (valeur de RefList « INTERMEDIARY_TYPE ») ; null pour un client final.
   intermediaryType String?
+  /// Identifiant LinkedIn de la société (« theodo » de linkedin.com/company/theodo) :
+  /// rapproche les offres de la même société, quel que soit le nom écrit.
+  linkedin         String?
 
   userId Int
   user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -437,6 +440,9 @@ model CapturedPost {
   dismissReason String?
   /// Trajet en transports en commun depuis l'adresse de départ, en minutes (null : inconnu).
   transitMinutes Int?
+  /// Identifiant LinkedIn du client (lu sur la page de l'offre) ; à part de l'extraction,
+  /// qu'une nouvelle analyse reconstruit.
+  clientLinkedIn String?
   /// Lecture de la page de l'offre (offres d'emploi LinkedIn) : « pending » (en file),
   /// « done » (lue), « failed » (offre disparue ou refus répétés de LinkedIn).
   pageStatus     String?

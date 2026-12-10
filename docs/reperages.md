@@ -118,9 +118,16 @@ Une techno de tes mots exclus est en **rouge**. Une techno nommée autrement par
 introuvable telle quelle dans le texte, est classée exigée.
 
 Le **client**, quand l'offre le nomme, est mis en avant sous l'intitulé (pastille violette).
-À côté apparaissent les **pistes** dont c'est l'entreprise (avec leur étape, un clic les
-ouvre) et le nombre d'**autres repérages** à trier chez ce même client (leurs intitulés au
-survol). Le nom est comparé sans tenir compte de la casse : « Crédit Agricole » et « crédit
+À côté, après « Déjà chez ce client », apparaissent les **pistes d'autres offres** chez ce
+client (avec leur étape, un clic les ouvre) et le nombre d'**autres repérages** à trier chez
+lui (leurs intitulés au survol). La piste créée depuis le repérage lui-même n'y figure pas :
+elle est rattachée au repérage directement.
+
+Deux offres ont le même client quand elles ont le même **identifiant LinkedIn** de société
+(`theodo` dans `linkedin.com/company/theodo`), quel que soit le nom écrit. Cet identifiant
+est lu sur la page de l'offre LinkedIn, et reporté sur l'entreprise quand la piste est créée.
+Sans identifiant d'un côté (post du fil, page pas encore lue, piste créée avant), c'est le
+**nom** qui compte, sans tenir compte de la casse : « Crédit Agricole » et « crédit
 agricole » sont le même client, mais pas « Crédit Agricole CIB ».
 
 ## Tri par temps de trajet

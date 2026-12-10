@@ -108,6 +108,18 @@ const statusFilter: Record<CaptureStatus, Prisma.CapturedPostWhereInput> = {
 /** Nom de client comparable : la casse et les espaces autour ne comptent pas. */
 const clientKey = (name: string) => name.trim().toLowerCase();
 
+/** Client d'une offre ou d'une piste : identifiant LinkedIn s'il est connu, et nom. */
+type ClientRef = { slug: string | null; name: string | null };
+
+/**
+ * Même client : même identifiant LinkedIn quand les deux l'ont (« Theodo » et « Theodo
+ * Extend » peuvent être la même société), sinon même nom.
+ */
+const sameClient = (a: ClientRef, b: ClientRef) =>
+  a.slug && b.slug
+    ? a.slug === b.slug
+    : !!a.name && !!b.name && clientKey(a.name) === clientKey(b.name);
+
 const uniqueKeywords = (keywords: string[] = []) => [
   ...new Set(keywords.map((k) => k.trim().toLowerCase()).filter(Boolean)),
 ];
@@ -126,6 +138,7 @@ type CaptureRow = {
   extraction: Prisma.JsonValue;
   extractedBy: string | null;
   opportunityId: number | null;
+  clientLinkedIn: string | null;
 };
 
 /** Résultat de la création automatique, renvoyé à l'extension. */
@@ -511,6 +524,7 @@ export class CapturesService {
         text,
         pageStatus: 'done',
         pageAttempts: 0,
+        clientLinkedIn: page.companySlug ?? undefined,
       },
     });
     // Lieu ou télétravail connus maintenant : le tri d'office peut changer.
@@ -550,88 +564,96 @@ export class CapturesService {
       orderBy: [{ starred: 'desc' }, { lastSeenAt: 'desc' }],
       take: LIST_LIMIT,
     });
-    const sameClient = await this.sameClient(
-      userId,
-      posts.map((p) => (p.extraction as Extraction | null)?.client),
-    );
+    const refs = posts.map((p) => ({
+      slug: p.clientLinkedIn,
+      name: (p.extraction as Extraction | null)?.client ?? null,
+    }));
+    const others = await this.sameClientCandidates(userId, refs);
     // Ce que l'offre exige ou cite comme optionnel, visible d'un coup d'œil.
-    return posts.map((p) => {
+    return posts.map((p, i) => {
       const e = p.extraction as Extraction | null;
-      const same = e?.client ? sameClient.get(clientKey(e.client)) : undefined;
+      const ref = refs[i];
       return {
         ...p,
         optionalTechs: e ? optionalTechs(e.techs ?? [], e.title, p.text) : [],
         // Le client revient souvent d'une offre à l'autre : ses autres repérages et pistes.
-        sameClient: same && {
-          captures: same.captures.filter((c) => c.id !== p.id),
-          opportunities: same.opportunities.filter(
-            (o) => o.id !== p.opportunityId,
-          ),
-        },
+        sameClient: !(ref.slug || ref.name)
+          ? undefined
+          : {
+              captures: others.captures
+                .filter((c) => c.id !== p.id && sameClient(ref, c))
+                .map(({ id, title }) => ({ id, title })),
+              opportunities: others.opportunities
+                .filter((o) => o.id !== p.opportunityId && sameClient(ref, o))
+                .map(({ id, title, stage, color }) => ({
+                  id,
+                  title,
+                  stage,
+                  color,
+                })),
+            },
       };
     });
   }
 
   /**
-   * Par client (clientKey) : repérages encore à trier et pistes dont c'est l'entreprise.
+   * Repérages encore à trier et pistes qui peuvent avoir le même client que l'un de
+   * `refs` (même identifiant LinkedIn ou même nom) ; sameClient fait le tri.
    */
-  private async sameClient(
-    userId: number,
-    clients: (string | null | undefined)[],
-  ) {
-    const keys = [
-      ...new Set(clients.filter((c): c is string => !!c).map(clientKey)),
-    ].filter(Boolean);
-    const byClient = new Map<
-      string,
-      {
-        captures: { id: number; title: string | null }[];
-        opportunities: {
-          id: number;
-          title: string | null;
-          stage: string;
-          color: string;
-        }[];
-      }
-    >(keys.map((k) => [k, { captures: [], opportunities: [] }]));
-    if (keys.length === 0) return byClient;
+  private async sameClientCandidates(userId: number, refs: ClientRef[]) {
+    const slugs = [
+      ...new Set(refs.map((r) => r.slug).filter((s): s is string => !!s)),
+    ];
+    const names = [
+      ...new Set(
+        refs.map((r) => r.name && clientKey(r.name)).filter((n) => !!n),
+      ),
+    ] as string[];
+    if (!slugs.length && !names.length)
+      return { captures: [], opportunities: [] };
     const [captures, opportunities] = await Promise.all([
       this.prisma.$queryRaw<
-        { id: number; title: string | null; client: string }[]
+        (ClientRef & { id: number; title: string | null })[]
       >`
-        SELECT id, extraction->>'title' AS title, extraction->>'client' AS client
+        SELECT id, extraction->>'title' AS title, extraction->>'client' AS name,
+          "clientLinkedIn" AS slug
         FROM "CapturedPost"
         WHERE "userId" = ${userId} AND "dismissedAt" IS NULL AND "opportunityId" IS NULL
-          AND lower(trim(extraction->>'client')) = ANY(${keys})
+          AND ("clientLinkedIn" = ANY(${slugs})
+            OR lower(trim(extraction->>'client')) = ANY(${names}))
         ORDER BY "lastSeenAt" DESC`,
       this.prisma.opportunity.findMany({
         where: {
           userId,
           company: {
-            OR: keys.map((k) => ({ name: { equals: k, mode: 'insensitive' } })),
+            OR: [
+              { linkedin: { in: slugs } },
+              ...names.map((n) => ({
+                name: { equals: n, mode: 'insensitive' as const },
+              })),
+            ],
           },
         },
         select: {
           id: true,
           title: true,
-          company: { select: { name: true } },
+          company: { select: { name: true, linkedin: true } },
           stage: { select: { label: true, color: true } },
         },
         orderBy: { updatedAt: 'desc' },
       }),
     ]);
-    for (const c of captures)
-      byClient
-        .get(clientKey(c.client))
-        ?.captures.push({ id: c.id, title: c.title });
-    for (const o of opportunities)
-      byClient.get(clientKey(o.company!.name))?.opportunities.push({
+    return {
+      captures,
+      opportunities: opportunities.map((o) => ({
         id: o.id,
         title: o.title,
         stage: o.stage.label,
         color: o.stage.color,
-      });
-    return byClient;
+        slug: o.company!.linkedin,
+        name: o.company!.name,
+      })),
+    };
   }
 
   /**
@@ -723,7 +745,7 @@ export class CapturesService {
         : null;
       const companyId =
         e.client && e.client.toLowerCase() !== intermediary?.toLowerCase()
-          ? await this.companyId(userId, e.client)
+          ? await this.companyId(userId, e.client, capture.clientLinkedIn)
           : null;
       const contactId = await this.contactId(
         userId,
@@ -931,6 +953,7 @@ export class CapturesService {
         extraction: true,
         extractedBy: true,
         opportunityId: true,
+        clientLinkedIn: true,
       },
     });
     if (!capture) throw new NotFoundException(`Repérage ${id} introuvable`);
@@ -994,18 +1017,40 @@ export class CapturesService {
     return tags.map((t) => t.name);
   }
 
-  /** Entreprise de ce nom (sans tenir compte de la casse), créée au besoin. */
-  private async companyId(userId: number, name: string) {
+  /**
+   * Entreprise d'identifiant LinkedIn `linkedin`, sinon de ce nom (sans tenir compte de
+   * la casse), créée au besoin. L'identifiant est noté sur l'entreprise trouvée par son nom.
+   */
+  private async companyId(
+    userId: number,
+    name: string,
+    linkedin: string | null = null,
+  ) {
     const clean = name.trim().slice(0, 200);
+    const bySlug =
+      linkedin &&
+      (await this.prisma.company.findFirst({
+        where: { userId, linkedin },
+        select: { id: true },
+      }));
+    if (bySlug) return bySlug.id;
     const found = await this.prisma.company.findFirst({
       where: { userId, name: { equals: clean, mode: 'insensitive' } },
-      select: { id: true },
+      select: { id: true, linkedin: true },
     });
-    if (found) return found.id;
+    if (found) {
+      if (linkedin && !found.linkedin)
+        await this.prisma.company.update({
+          where: { id: found.id },
+          data: { linkedin },
+        });
+      return found.id;
+    }
     const created = await this.prisma.company.create({
       data: {
         userId,
         name: clean,
+        linkedin,
         notes: 'Créée depuis un repérage LinkedIn.',
       },
       select: { id: true },

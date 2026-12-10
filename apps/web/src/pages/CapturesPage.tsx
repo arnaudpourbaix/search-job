@@ -277,8 +277,14 @@ function ClientLine({ client, same }: { client: string; same: Capture['sameClien
       >
         Client : {client}
       </Badge>
+      {/* Pistes d'autres offres chez ce client : à ne pas confondre avec celle du repérage. */}
+      {!!same?.opportunities.length && (
+        <Text size="sm" c="dimmed">
+          Déjà chez ce client :
+        </Text>
+      )}
       {same?.opportunities.map((o) => (
-        <Tooltip key={o.id} label={`Piste chez ce client, étape « ${o.stage} »`}>
+        <Tooltip key={o.id} label={`Autre offre chez ce client, en piste (étape « ${o.stage} »)`}>
           <Badge
             component={Link}
             to={`/pistes/${o.id}`}
@@ -288,7 +294,7 @@ function ClientLine({ client, same }: { client: string; same: Capture['sameClien
             tt="none"
             style={{ cursor: 'pointer' }}
           >
-            Piste : {o.title ?? `n° ${o.id}`} · {o.stage}
+            {o.title ?? `Piste n° ${o.id}`} · {o.stage}
           </Badge>
         </Tooltip>
       ))}

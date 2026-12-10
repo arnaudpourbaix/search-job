@@ -584,6 +584,7 @@ TJM : 600-700 €
         applicants: '68 candidats',
         posted: 'il y a 2 semaines',
         description: 'Au sein de la squad…',
+        companySlug: 'cacd2',
       },
     };
     // Vraie page (jobs-guest), telle que le script Gmail l'envoie.
@@ -648,6 +649,40 @@ TJM : 600-700 €
       await onlyPending();
       expect(await readNext()).toBe('done');
       expect((await offer()).text.match(/Page de l’offre/g)).toHaveLength(1);
+    });
+
+    it('rapproche les offres du même client par son identifiant LinkedIn', async () => {
+      const o = await offer();
+      expect(o.clientLinkedIn).toBe('cacd2');
+      await prisma.capturedPost.update({
+        where: { id: o.id },
+        data: { dismissedAt: null, dismissReason: null, opportunityId: null },
+      });
+      const other = (title: string, client: string, slug: string | null) =>
+        prisma.capturedPost.create({
+          data: {
+            userId: o.userId,
+            source: 'LinkedIn',
+            externalId: `job:same-client-${title}`,
+            url: `https://www.linkedin.com/jobs/view/${title}/`,
+            text: title,
+            extraction: { title, client },
+            clientLinkedIn: slug,
+          },
+        });
+      // Autre nom, même identifiant : même client. Même nom, autre identifiant : non.
+      const same = await other('Lead Dev', 'Crédit Agricole CACD2', 'cacd2');
+      const homonym = await other('Dev Java', 'CACD2', 'cacd2-autre');
+      try {
+        const found = (await list()).find((c) => c.id === o.id) as
+          | (Capture & { sameClient?: { captures: { id: number }[] } })
+          | undefined;
+        expect(found?.sameClient?.captures.map((c) => c.id)).toEqual([same.id]);
+      } finally {
+        await prisma.capturedPost.deleteMany({
+          where: { id: { in: [same.id, homonym.id] } },
+        });
+      }
     });
 
     it('attend une minute entre deux lectures', async () => {

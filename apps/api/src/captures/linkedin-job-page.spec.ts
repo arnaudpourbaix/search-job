@@ -52,6 +52,7 @@ describe('parseLinkedInJobPage', () => {
       contractType: 'CDI',
     });
     expect(page.applicants).toBe('68 candidats');
+    expect(page.companySlug).toBe('cacd2');
     expect(page.posted).toBe('il y a 2 semaines');
   });
 

@@ -21,6 +21,8 @@ export interface LinkedInJobPage {
   posted: string | null;
   /** Texte de l'offre. */
   description: string | null;
+  /** Identifiant LinkedIn de la société (« theodo » de linkedin.com/company/theodo). */
+  companySlug: string | null;
 }
 
 /** Résultat d'une lecture : page lue, offre disparue, ou refus de LinkedIn (à réessayer). */
@@ -103,6 +105,13 @@ export function parseCompensation(
     : null;
 }
 
+/** Identifiant de la société : la fin de son lien linkedin.com/company/<slug>. */
+export function companySlugOf(html: string): string | null {
+  const link = html.match(/<a [^>]*topcard__org-name-link[^>]*>/)?.[0];
+  const slug = link?.match(/linkedin\.com\/company\/([^/?#"]+)/)?.[1];
+  return slug ? decodeURIComponent(slug).toLowerCase() : null;
+}
+
 /** Infos d'une page d'offre (réponse de jobs-guest/jobs/api/jobPosting/<id>). */
 export function parseLinkedInJobPage(html: string): LinkedInJobPage | null {
   const title = byClass(html, 'topcard__title')[0];
@@ -168,6 +177,7 @@ export function parseLinkedInJobPage(html: string): LinkedInJobPage | null {
     applicants,
     posted,
     description,
+    companySlug: companySlugOf(html),
   };
 }
 
