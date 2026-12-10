@@ -44,8 +44,27 @@ import {
   mergeExtraction,
 } from './extraction.js';
 
-/** Une page d'offre LinkedIn par minute au plus. */
+/**
+ * Écart minimal entre deux lectures de page LinkedIn. Chaque lecture ajoute un délai au
+ * hasard (PAGE_JITTER) : de 2 à 6 min entre deux pages, comme une personne qui lit.
+ */
 const PAGE_INTERVAL = 60_000;
+const PAGE_JITTER = [60_000, 5 * 60_000] as const;
+/** Heures de Paris où le lecteur local lit des pages (de 8 h à 22 h 59). */
+const PAGE_HOURS = [8, 23] as const;
+
+/** Heure de Paris (0 à 23). */
+const parisHour = (date: Date) =>
+  Number(
+    new Intl.DateTimeFormat('fr-FR', {
+      hour: 'numeric',
+      hourCycle: 'h23',
+      timeZone: 'Europe/Paris',
+    }).format(date),
+  );
+
+const randomBetween = (min: number, max: number) =>
+  min + Math.floor(Math.random() * (max - min));
 /** Pause après un refus de LinkedIn, multipliée par le nombre de refus. */
 const PAGE_BACKOFF = 30 * 60_000;
 const PAGE_MAX_ATTEMPTS = 3;
@@ -322,7 +341,7 @@ export class CapturesService {
       })),
     );
 
-    // Offres d'emploi LinkedIn : leur page sera lue (une par minute), même déjà lue, pour
+    // Offres d'emploi LinkedIn : leur page sera lue (une toutes les 2 à 6 min), même déjà lue, pour
     // remettre à jour le nombre de candidats.
     const jobs = offers
       .filter((o) => o.source === 'LinkedIn' && o.externalId.startsWith('job:'))
@@ -337,7 +356,7 @@ export class CapturesService {
   }
 
   /**
-   * Réserve la prochaine offre LinkedIn dont la page est à lire : une page par minute au
+   * Réserve la prochaine offre LinkedIn dont la page est à lire : une page toutes les 2 à 6 min au
    * plus, toutes offres et tous utilisateurs confondus (même adresse IP) ; un appel trop
    * tôt ne réserve rien. Un refus de LinkedIn suspend toute lecture (30 min, puis 1 h) ;
    * au troisième refus de suite, toutes les offres en attente passent à trier avec les
@@ -360,9 +379,14 @@ export class CapturesService {
         select: CLAIM_SELECT,
       });
       if (!post) return null;
+      // Date décalée au hasard : la lecture suivante attend PAGE_INTERVAL après elle.
+      const delay = randomBetween(...PAGE_JITTER);
       await tx.capturedPost.update({
         where: { id: post.id },
-        data: { pageCheckedAt: now, pageAttempts: { increment: 1 } },
+        data: {
+          pageCheckedAt: new Date(now.getTime() + delay),
+          pageAttempts: { increment: 1 },
+        },
       });
       // Tentatives, celle-ci comprise.
       return { ...post, pageAttempts: post.pageAttempts + 1 };
@@ -498,6 +522,13 @@ export class CapturesService {
     // Sur Vercel, l'instance est gelée dès la réponse envoyée : une lecture lancée par le
     // cron y reste suspendue et expire. Et LinkedIn y refuse souvent les lectures.
     if (process.env.VERCEL) return;
+    // Pas de lecture la nuit.
+    const hour = parisHour(new Date());
+    if (hour < PAGE_HOURS[0] || hour >= PAGE_HOURS[1]) return;
+    // Pas à la seconde près : le cron tombe toujours à la seconde 00.
+    await new Promise((resolve) =>
+      setTimeout(resolve, randomBetween(0, 45_000)),
+    );
     try {
       const read = await this.readNextPage();
       if (read) this.logger.log(`Page de l'offre ${read.id} : ${read.status}`);

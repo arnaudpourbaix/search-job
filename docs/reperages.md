@@ -50,8 +50,10 @@ sous une offre (« Cette entreprise recrute activement », « Candidature simpli
 ignorés pour la synthèse mais gardés dans le texte du repérage.
 
 Le mail ne donne ni description ni nombre de candidats : l'API lit ensuite la **page publique
-de l'offre** (sans connexion), **une page par minute au plus**, toutes offres confondues, pour
-que le trafic reste celui d'une personne qui consulte des offres. Pendant l'attente, l'offre est
+de l'offre** (sans connexion), **une page toutes les 2 à 6 minutes**, au hasard, toutes
+offres confondues, pour que le trafic reste celui d'une personne qui consulte des offres :
+pas à la seconde près, avec les en-têtes de Chrome, et pas la nuit (lecture de 8 h à 23 h,
+heure de Paris). Pendant l'attente, l'offre est
 dans l'onglet **En attente** (badge « Lecture de l'offre… ») ; une fois lue, elle passe à trier. La page complète la synthèse : intitulé exact, société, lieu,
 contrat, technos, télétravail cité dans la description, la **fourchette de salaires** que
 LinkedIn affiche (« 60 000,00 €/an - 65 000,00 €/an » → 60–65 k€/an ; un montant par mois
@@ -67,12 +69,12 @@ description s'ajoute au texte du post. Une offre reçue à nouveau par mail est 
 
   (à la racine du dépôt, ou dans `apps/api`)
 
-  La commande lit une page par minute et écrit dans la base de production ; elle ne lance ni
+  La commande lit une page toutes les 2 à 6 minutes et écrit dans la base de production ; elle ne lance ni
   serveur web ni les autres tâches programmées. LinkedIn refuse par intermittence les adresses
   des serveurs (Vercel, Google Apps Script : code 429), pas une connexion personnelle. Les
   offres restent en attente tant qu'elle ne tourne pas, sans rien perdre. (`npm run pages` fait
   de même sur la base de dev ; l'API lancée en local lit aussi les pages, pas sur Vercel.)
-- L'API garde le rythme d'une page par minute quel que soit le lecteur ; un appel trop tôt ne
+- L'API garde ce rythme quel que soit le lecteur ; un appel trop tôt ne
   fait rien. Elle sait aussi recevoir une page téléchargée ailleurs (`pages/claim` puis
   `pages/:id`, fonction `readJobPages` du script Gmail, sans déclencheur).
 - Si LinkedIn refuse (code 429, page de connexion…), toute lecture est suspendue 30 min, puis
@@ -221,7 +223,7 @@ piste** ouvre le formulaire prérempli.
 | **À trier** | Ni écartés ni transformés en piste. Les posts marqués d'une étoile d'abord. Le nombre s'affiche aussi dans le menu. |
 | **Ajoutés** | Les posts à trier ajoutés avec le bouton de l'extension (piste non créée). |
 | **En piste** | Posts dont une piste a été créée, avec le lien vers la piste. |
-| **En attente** | Offres d'emploi LinkedIn dont la page n'est pas encore lue (une par minute). Elles passent ensuite à trier. |
+| **En attente** | Offres d'emploi LinkedIn dont la page n'est pas encore lue (une toutes les 2 à 6 minutes, de 8 h à 23 h). Elles passent ensuite à trier. |
 | **Écartés** | Posts écartés : on peut les remettre à trier ou les supprimer, un par un ou tous d'un coup (**Tout supprimer**). Un post supprimé puis revu (fil LinkedIn, alerte) revient dans « À trier ». |
 
 Chaque repérage montre sa synthèse, pas le texte lu (souvent sans sa mise en forme) :

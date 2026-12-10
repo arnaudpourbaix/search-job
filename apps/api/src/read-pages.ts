@@ -2,7 +2,7 @@
  * Lecture des pages d'offres LinkedIn depuis ce poste : LinkedIn refuse par intermittence
  * les adresses des serveurs (Vercel, Google Apps Script), pas une connexion personnelle.
  *
- * Démarre l'API sans serveur web et n'y garde que le cron de lecture (une page par minute,
+ * Démarre l'API sans serveur web et n'y garde que le cron de lecture (une page toutes les 2 à 6 min, de 8 h à 23 h,
  * voir CapturesService.readPagesOnSchedule) ; les autres tâches programmées restent à l'API.
  *
  * Usage : npm run pages (base dev) ou npm run pages:prod (base de production).
@@ -21,5 +21,5 @@ for (const [name, job] of registry.getCronJobs()) {
   if (name !== PAGES_CRON) void job.stop();
 }
 new Logger('Pages').log(
-  'Lecture des pages LinkedIn en attente, une par minute (Ctrl+C pour arrêter).',
+  'Lecture des pages LinkedIn en attente, une toutes les 2 à 6 min, de 8 h à 23 h (Ctrl+C pour arrêter).',
 );

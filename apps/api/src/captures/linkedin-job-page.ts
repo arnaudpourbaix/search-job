@@ -3,7 +3,7 @@
  * compléter ce que le mail d'alerte donne : intitulé exact, société, lieu, nombre de
  * candidats, contrat, description.
  *
- * Les pages sont lues une à une, une par minute au plus (voir CapturesService.claimNextPage) :
+ * Les pages sont lues une à une, toutes les 2 à 6 min (voir CapturesService.claimNextPage) :
  * le trafic reste celui d'une personne qui consulte des offres. En production, c'est le
  * script Gmail qui les télécharge (LinkedIn refuse les adresses IP de Vercel).
  */
@@ -195,11 +195,21 @@ export async function fetchLinkedInJobPage(
     const res = await fetch(
       `https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/${id}`,
       {
+        // En-têtes de Chrome quand la page publique de l'offre charge ce contenu.
         headers: {
+          'sec-ch-ua':
+            '"Chromium";v="140", "Not=A?Brand";v="24", "Google Chrome";v="140"',
+          'sec-ch-ua-mobile': '?0',
+          'sec-ch-ua-platform': '"Windows"',
           'user-agent':
-            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36',
-          accept: 'text/html',
-          'accept-language': 'fr-FR,fr;q=0.9',
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36',
+          accept: '*/*',
+          'sec-fetch-site': 'same-origin',
+          'sec-fetch-mode': 'cors',
+          'sec-fetch-dest': 'empty',
+          referer: `https://www.linkedin.com/jobs/view/${id}/`,
+          'accept-encoding': 'gzip, deflate, br, zstd',
+          'accept-language': 'fr-FR,fr;q=0.9,en-US;q=0.8,en;q=0.7',
         },
         redirect: 'manual',
         signal: AbortSignal.timeout(TIMEOUT),
