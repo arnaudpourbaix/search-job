@@ -1,0 +1,245 @@
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { HttpAdapterHost } from '@nestjs/core';
+import { Test } from '@nestjs/testing';
+import { App } from 'supertest/types.js';
+import { AppModule } from '../src/app.module.js';
+import { PrismaExceptionFilter } from '../src/common/prisma-exception.filter.js';
+import { type Http, signIn } from './auth.js';
+import { companyIdOf } from './company-id.js';
+
+type Day = {
+  date: string;
+  weekend: boolean;
+  holiday: string | null;
+  missionId: number | null;
+  presence: number;
+  saved: boolean;
+};
+type Summary = {
+  revenue: {
+    total: number;
+    done: { days: number };
+    planned: { days: number };
+    months: { month: number; days: number; revenue: number }[];
+  };
+  charges: { total: number; year: number };
+  margin: number;
+  contributions: number;
+  remuneration: number;
+  tax: { amount: number; year: number } | null;
+  caf:
+    | { available: false; reason: string }
+    | {
+        available: true;
+        status: string;
+        tier1: number;
+        resources: number;
+        revenueMargin: number;
+        daysMargin: number | null;
+        ceilingsYear: number;
+        tier: number;
+        amounts: { monthly: number[] } | null;
+      };
+};
+type Notification = { type: string; message: string; opportunity: unknown };
+
+const CAF = { tier1: 70_074, tier2: 93_399, perExtraChild: 5_839, monthly: 400 };
+const HOUSEHOLD = {
+  couple: true,
+  taxParts: 5,
+  cafChildren: 4,
+  partnerIncome: 15_600,
+  perDeduction: 0,
+};
+
+describe('Finances (e2e)', () => {
+  let app: INestApplication<App>;
+  let http: Http;
+  let companyId: number;
+
+  const summary = async (year: number) =>
+    (await http().get(`/finance/summary?year=${year}`).expect(200)).body as Summary;
+  const calendar = async (year: number) =>
+    ((await http().get(`/finance/calendar?year=${year}`).expect(200)).body as {
+      days: Day[];
+    }).days;
+  const mission = async (startDate: string, endDate: string | null, tjm = 500) =>
+    (
+      await http()
+        .post('/finance/missions')
+        .send({ companyId, tjm, startDate, endDate, role: 'Tech Lead' })
+        .expect(201)
+    ).body as { id: number };
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    app = moduleRef.createNestApplication();
+    app.useGlobalFilters(
+      new PrismaExceptionFilter(app.get(HttpAdapterHost).httpAdapter),
+    );
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+    await app.init();
+    http = await signIn(app, 'finance');
+    companyId = await companyIdOf(http, 'Client Finances');
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('crée les valeurs de départ au premier accès', async () => {
+    const body = (await http().get('/finance/parameters').expect(200)).body as {
+      parameters: { key: string; years: { year: number; value: unknown }[] }[];
+    };
+    const years = Object.fromEntries(
+      body.parameters.map((p) => [p.key, p.years.map((y) => y.year)]),
+    );
+    expect(years).toEqual({
+      TAX: [2024],
+      CAF: [],
+      SOCIAL: [2026],
+      CHARGES: [2026],
+    });
+  });
+
+  it('valide les valeurs annuelles et le foyer', async () => {
+    await http()
+      .put('/finance/parameters/CAF/2030')
+      .send({ value: { tier1: 2, tier2: 1, perExtraChild: 0, monthly: null } })
+      .expect(400);
+    await http()
+      .put('/finance/parameters/INCONNU/2030')
+      .send({ value: {} })
+      .expect(404);
+    await http()
+      .put('/finance/households/2030')
+      .send({ ...HOUSEHOLD, taxParts: 1 })
+      .expect(400);
+    await http()
+      .put('/finance/parameters/CAF/2030')
+      .send({ value: CAF })
+      .expect(204);
+    await http().put('/finance/households/2030').send(HOUSEHOLD).expect(204);
+  });
+
+  it('compte les jours ouvrés des missions, sans week-ends ni fériés', async () => {
+    // Semaine du 6 mai 2030 : le 8 mai (mercredi) est férié.
+    await mission('2030-05-06', '2030-05-12');
+    const days = (await calendar(2030)).filter(
+      (d) => d.date >= '2030-05-06' && d.date <= '2030-05-12',
+    );
+    expect(days.map((d) => d.presence)).toEqual([1, 1, 0, 1, 1, 0, 0]);
+    expect(days[2].holiday).toBe('Victoire 1945');
+    expect((await summary(2030)).revenue.total).toBe(2_000);
+  });
+
+  it('enregistre les exceptions : demi-journée, congé, férié travaillé, retour au défaut', async () => {
+    const put = (date: string, body: object, status = 200) =>
+      http().put(`/finance/days/${date}`).send(body).expect(status);
+
+    expect(((await put('2030-05-06', { presence: 0.5 })).body as Day).saved).toBe(true);
+    await put('2030-05-07', { presence: 0 });
+    await put('2030-05-08', { presence: 1 });
+    // Hors mission : pas de jour travaillé.
+    await put('2030-06-03', { presence: 1 }, 400);
+    await put('2030-05-09', { presence: 0.3 }, 400);
+    expect((await summary(2030)).revenue.total).toBe(1_750);
+
+    // Retour à la règle par défaut : la saisie disparaît.
+    const reset = (await put('2030-05-07', { presence: null })).body as Day;
+    expect(reset).toMatchObject({ presence: 1, saved: false });
+    expect((await summary(2030)).revenue.total).toBe(2_250);
+  });
+
+  it('produit le CRA du mois de la mission', async () => {
+    const { id } = (
+      (await http().get('/finance/missions').expect(200)).body as { id: number }[]
+    )[0];
+    const cra = (await http().get(`/finance/cra?missionId=${id}&month=2030-05`).expect(200))
+      .body as {
+      days: { date: string; presence: number; holiday: string | null }[];
+      total: number;
+      amount: number;
+      mission: { role: string; company: { name: string } };
+    };
+    expect(cra.days.map((d) => d.date)).toEqual([
+      '2030-05-06',
+      '2030-05-07',
+      '2030-05-08',
+      '2030-05-09',
+      '2030-05-10',
+    ]);
+    expect(cra.days[2]).toMatchObject({
+      date: '2030-05-08',
+      presence: 1,
+      holiday: 'Victoire 1945',
+    });
+    expect(cra.total).toBe(4.5);
+    expect(cra.amount).toBe(2_250);
+    expect(cra.mission.company.name).toBe('Client Finances');
+    await http().get(`/finance/cra?missionId=${id}&month=2030-13`).expect(400);
+  });
+
+  it('projette l’année : marge, rémunération, impôt et plafond CAF', async () => {
+    await mission('2030-01-01', '2030-12-31');
+    const s = await summary(2030);
+    // Valeurs de 2026 (charges, cotisations) et barème 2024 reprises à titre provisoire.
+    expect(s.charges).toMatchObject({ year: 2026, total: 13_703 });
+    expect(s.tax?.year).toBe(2024);
+    expect(s.margin).toBeCloseTo(s.revenue.total - 13_703, 2);
+    expect(s.remuneration).toBeCloseTo(s.margin / 1.46, 1);
+    expect(s.contributions).toBeCloseTo(s.margin - s.remuneration, 1);
+    expect(s.revenue.months[4].days).toBe(20.5);
+
+    // 4 enfants : premier plafond = 70 074 + 2 × 5 839.
+    if (!s.caf.available) throw new Error(s.caf.reason);
+    expect(s.caf.tier1).toBe(81_752);
+    expect(s.caf.ceilingsYear).toBe(2030);
+    expect(s.caf.status).toBe('EXCEEDED');
+    expect(s.caf.revenueMargin).toBeLessThan(0);
+    expect(s.caf.daysMargin).toBeLessThan(0);
+    // Entre les deux plafonds : allocations divisées par 2.
+    expect(s.caf.tier).toBe(1);
+    expect(s.caf.amounts?.monthly).toEqual([400, 200, 100]);
+  });
+
+  it('signale les valeurs annuelles à saisir et le plafond CAF de l’année en cours', async () => {
+    const year = new Date().getFullYear();
+    await mission(`${year}-01-01`, `${year}-12-31`, 1_000);
+    await http()
+      .put(`/finance/parameters/CAF/${year}`)
+      .send({ value: CAF })
+      .expect(204);
+    await http().put(`/finance/households/${year}`).send(HOUSEHOLD).expect(204);
+
+    const items = ((await http().get('/notifications').expect(200)).body as {
+      items: Notification[];
+    }).items;
+    const exceeded = items.find((n) => n.type === 'CAF_CEILING_EXCEEDED');
+    expect(exceeded?.message).toMatch(/au-dessus du plafond CAF/);
+    expect(exceeded?.opportunity).toBeNull();
+    expect(
+      items.some(
+        (n) => n.type === 'FINANCE_PARAMETER_MISSING' && n.message.startsWith('Barème'),
+      ),
+    ).toBe(true);
+  });
+
+  it("garde une entreprise cliente d'une mission, puis supprime la mission", async () => {
+    await http().delete(`/companies/${companyId}`).expect(400);
+    const missions = (await http().get('/finance/missions').expect(200)).body as {
+      id: number;
+    }[];
+    for (const m of missions) await http().delete(`/finance/missions/${m.id}`).expect(204);
+    await http().delete(`/companies/${companyId}`).expect(204);
+  });
+
+  it("n'expose pas les finances d'un autre utilisateur", async () => {
+    const other = await signIn(app, 'finance-other');
+    const s = (await other().get('/finance/summary?year=2030').expect(200)).body as Summary;
+    expect(s.revenue.total).toBe(0);
+    await other().delete('/finance/households/2030').expect(404);
+  });
+});

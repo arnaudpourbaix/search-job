@@ -1,0 +1,126 @@
+import {
+  cafCeilings,
+  cafResources,
+  easter,
+  frenchHolidays,
+  incomeTax,
+  maxRevenueUnder,
+  remuneration,
+} from './calc.js';
+import { DEFAULT_PARAMETERS, expectedYear, invalidValue } from './parameters.js';
+
+const tax = DEFAULT_PARAMETERS.TAX!.value;
+const charges = DEFAULT_PARAMETERS.CHARGES!.value.items.reduce((s, i) => s + i.amount, 0);
+
+describe('jours fériés', () => {
+  it('calcule Pâques', () => {
+    expect(easter(2026).toISOString().slice(0, 10)).toBe('2026-04-05');
+    expect(easter(2027).toISOString().slice(0, 10)).toBe('2027-03-28');
+  });
+
+  it('liste les 10 fériés chômés, fêtes mobiles comprises', () => {
+    const h = frenchHolidays(2026);
+    expect(h.size).toBe(10);
+    expect(h.get('2026-04-06')).toBe('Lundi de Pâques');
+    expect(h.get('2026-05-14')).toBe('Ascension');
+  });
+
+  it('compte le lundi de Pentecôte comme un jour ouvré (freelance)', () => {
+    expect(frenchHolidays(2026).has('2026-05-25')).toBe(false);
+  });
+});
+
+describe('simulateur Hiway 2026 (EURL IS, 500 € × 210 jours)', () => {
+  const r = remuneration(105_000, charges, 0.46);
+
+  it('reverse la marge en rémunération et cotisations', () => {
+    expect(charges).toBe(13_703);
+    expect(r.margin).toBe(91_297);
+    expect(Math.round(r.net)).toBe(62_532);
+    expect(Math.round(r.contributions)).toBe(28_765);
+  });
+
+  it("retrouve l'impôt avant décote du simulateur (5 parts, conjoint à 15 600 €)", () => {
+    const t = incomeTax(tax, {
+      couple: true,
+      parts: 5,
+      incomes: [r.net, 15_600],
+      perDeduction: 0,
+    });
+    expect(Math.round(t.taxable)).toBe(70_319);
+    expect(Math.round(t.afterCap)).toBe(1_412);
+    // Le simulateur n'applique pas la décote : 1 470 − 45,25 % × 1 412.
+    expect(Math.round(t.decote)).toBe(831);
+    expect(t.tax).toBe(581);
+  });
+});
+
+describe('impôt', () => {
+  it('plafonne l’avantage du quotient familial', () => {
+    const t = incomeTax(tax, {
+      couple: true,
+      parts: 5,
+      incomes: [200_000],
+      perDeduction: 0,
+    });
+    expect(t.afterCap).toBeGreaterThan(t.beforeCap);
+    expect(t.decote).toBe(0);
+  });
+
+  it('déduit le PER du revenu imposable, pas des ressources CAF', () => {
+    const base = { couple: true, parts: 2, incomes: [60_000] };
+    const without = incomeTax(tax, { ...base, perDeduction: 0 });
+    const withPer = incomeTax(tax, { ...base, perDeduction: 5_000 });
+    expect(withPer.taxable).toBe(without.taxable - 5_000);
+    expect(cafResources([60_000], tax.allowance)).toBe(54_000);
+  });
+
+  it("borne l'abattement de 10 %", () => {
+    expect(cafResources([3_000], tax.allowance)).toBe(2_496);
+    expect(cafResources([200_000], tax.allowance)).toBe(200_000 - 14_171);
+  });
+});
+
+describe('plafond CAF', () => {
+  const ceilings = { tier1: 70_074, tier2: 93_399, perExtraChild: 5_839, monthly: null };
+
+  it('majore les plafonds par enfant au-delà du deuxième', () => {
+    expect(cafCeilings(ceilings, 1)).toBeNull();
+    expect(cafCeilings(ceilings, 4)).toEqual({ tier1: 81_752, tier2: 105_077 });
+  });
+
+  it('donne le CA maximal sous le plafond', () => {
+    const o = {
+      charges,
+      socialRate: 0.46,
+      partnerIncome: 15_600,
+      allowance: tax.allowance,
+    };
+    const max = maxRevenueUnder(81_752, o);
+    const { net } = remuneration(max, charges, 0.46);
+    expect(cafResources([net, 15_600], tax.allowance)).toBeCloseTo(81_752, 2);
+  });
+});
+
+describe('paramètres annuels', () => {
+  const at = (d: string) => new Date(`${d}T00:00:00Z`);
+
+  it("attend le barème des revenus de l'année écoulée à partir de mi-février", () => {
+    expect(expectedYear('TAX', at('2027-02-14'))).toBe(2025);
+    expect(expectedYear('TAX', at('2027-02-15'))).toBe(2026);
+  });
+
+  it("attend les allocations familiales de l'année mi-janvier", () => {
+    expect(expectedYear('CAF', at('2027-01-14'))).toBe(2026);
+    expect(expectedYear('CAF', at('2027-01-15'))).toBe(2027);
+  });
+
+  it('valide la forme des valeurs', () => {
+    expect(invalidValue('TAX', tax)).toBeNull();
+    expect(invalidValue('SOCIAL', { rate: 3 })).not.toBeNull();
+    expect(
+      invalidValue('CAF', { tier1: 2, tier2: 1, perExtraChild: 0, monthly: null }),
+    ).not.toBeNull();
+    expect(invalidValue('CHARGES', { items: [{ label: '', amount: 3 }] })).not.toBeNull();
+  });
+});

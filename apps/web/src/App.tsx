@@ -12,6 +12,11 @@ import { ContactsPage } from './pages/ContactsPage.tsx'
 import { CompaniesPage } from './pages/CompaniesPage.tsx'
 import { PipelinePage } from './pages/PipelinePage.tsx'
 import { SettingsPage } from './pages/SettingsPage.tsx'
+import { CraPage } from './pages/finance/CraPage.tsx'
+import { FinanceCalendarPage } from './pages/finance/FinanceCalendarPage.tsx'
+import { FinanceSettingsPage } from './pages/finance/FinanceSettingsPage.tsx'
+import { FinanceSummaryPage } from './pages/finance/FinanceSummaryPage.tsx'
+import { MissionsPage } from './pages/finance/MissionsPage.tsx'
 
 export default function App() {
   const { data: me, isPending, isError, error, refetch } = useMe()
@@ -60,6 +65,11 @@ export default function App() {
         <Route path="entreprises" element={<CompaniesPage />} />
         <Route path="campagnes" element={<CampaignsPage />} />
         <Route path="parametres" element={<SettingsPage />} />
+        <Route path="finances" element={<FinanceSummaryPage />} />
+        <Route path="finances/calendrier" element={<FinanceCalendarPage />} />
+        <Route path="finances/missions" element={<MissionsPage />} />
+        <Route path="finances/cra/:id" element={<CraPage />} />
+        <Route path="finances/parametres" element={<FinanceSettingsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

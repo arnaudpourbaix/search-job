@@ -1,0 +1,653 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { NotificationType } from '../generated/prisma/enums.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { formatDay, parseDay, today } from '../common/dates.js';
+import { assertCompany } from '../common/ownership.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  cafCeilings,
+  cafResources,
+  frenchHolidays,
+  incomeTax,
+  isWeekend,
+  maxRevenueUnder,
+  remuneration,
+} from './calc.js';
+import {
+  DEFAULT_PARAMETERS,
+  PARAMETER_INFO,
+  PARAMETER_KEYS,
+  expectedYear,
+  invalidValue,
+  type ParameterKey,
+  type ParameterValues,
+} from './parameters.js';
+
+/** Part du plafond CAF (premier palier) à partir de laquelle une alerte est levée. */
+export const CAF_WARNING_RATIO = 0.9;
+
+export type MissionInput = {
+  companyId: number;
+  tjm: number;
+  startDate: string;
+  endDate: string | null;
+  role: string | null;
+  clientSigner: string | null;
+  notes: string | null;
+};
+
+export type HouseholdInput = {
+  couple: boolean;
+  taxParts: number;
+  cafChildren: number;
+  partnerIncome: number;
+  perDeduction: number;
+};
+
+/** Alerte des finances, ajoutée aux notifications (sans piste). */
+export type FinanceAlert = {
+  type: NotificationType;
+  message: string;
+  dedupeKey: string;
+};
+
+type MissionRow = {
+  id: number;
+  tjm: number;
+  startDate: Date;
+  endDate: Date | null;
+};
+
+const DAY_MS = 86_400_000;
+const round2 = (n: number) => Math.round(n * 100) / 100;
+const euros = (n: number) =>
+  `${Math.round(n).toLocaleString('fr-FR').replace(/\s/g, ' ')} €`;
+
+const missionInclude = { company: { select: { id: true, name: true } } } as const;
+
+@Injectable()
+export class FinanceService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** Valeurs de départ au premier accès aux finances (rien n'est écrasé ensuite). */
+  async ensureDefaults(userId: number) {
+    const count = await this.prisma.financeParameter.count({ where: { userId } });
+    if (count) return;
+    await this.prisma.financeParameter.createMany({
+      data: PARAMETER_KEYS.flatMap((key) => {
+        const d = DEFAULT_PARAMETERS[key];
+        return d
+          ? [{ userId, key, year: d.year, value: d.value as Prisma.InputJsonValue }]
+          : [];
+      }),
+      skipDuplicates: true,
+    });
+  }
+
+  // ---------------------------------------------------------------- Missions
+
+  async missions(userId: number) {
+    const rows = await this.prisma.mission.findMany({
+      where: { userId },
+      include: missionInclude,
+      orderBy: { startDate: 'desc' },
+    });
+    return rows.map((m) => this.formatMission(m));
+  }
+
+  async createMission(userId: number, input: MissionInput) {
+    await this.checkMission(userId, input);
+    const m = await this.prisma.mission.create({
+      data: { ...this.missionData(input), userId },
+      include: missionInclude,
+    });
+    return this.formatMission(m);
+  }
+
+  async updateMission(userId: number, id: number, input: MissionInput) {
+    await this.checkMission(userId, input);
+    const { count } = await this.prisma.mission.updateMany({
+      where: { id, userId },
+      data: this.missionData(input),
+    });
+    if (!count) throw new NotFoundException(`Mission ${id} introuvable`);
+    return this.formatMission(
+      await this.prisma.mission.findUniqueOrThrow({
+        where: { id },
+        include: missionInclude,
+      }),
+    );
+  }
+
+  async removeMission(userId: number, id: number) {
+    const { count } = await this.prisma.mission.deleteMany({ where: { id, userId } });
+    if (!count) throw new NotFoundException(`Mission ${id} introuvable`);
+  }
+
+  private async checkMission(userId: number, input: MissionInput) {
+    await assertCompany(this.prisma, userId, input.companyId);
+    if (input.endDate && input.endDate < input.startDate)
+      throw new BadRequestException('La fin de la mission précède son début.');
+  }
+
+  private missionData(input: MissionInput) {
+    return {
+      companyId: input.companyId,
+      tjm: input.tjm,
+      startDate: parseDay(input.startDate),
+      endDate: input.endDate ? parseDay(input.endDate) : null,
+      role: input.role,
+      clientSigner: input.clientSigner,
+      notes: input.notes,
+    };
+  }
+
+  private formatMission(
+    m: MissionRow & {
+      role: string | null;
+      clientSigner: string | null;
+      notes: string | null;
+      company: { id: number; name: string };
+    },
+  ) {
+    return {
+      id: m.id,
+      company: m.company,
+      tjm: m.tjm,
+      startDate: formatDay(m.startDate),
+      endDate: m.endDate && formatDay(m.endDate),
+      role: m.role,
+      clientSigner: m.clientSigner,
+      notes: m.notes,
+    };
+  }
+
+  // ---------------------------------------------------------------- Calendrier
+
+  /**
+   * Jours de la période, avec leur présence : celle saisie, sinon une journée pour
+   * un jour ouvré compris dans une mission, sinon rien.
+   */
+  async days(userId: number, from: Date, to: Date) {
+    const [missions, saved] = await Promise.all([
+      this.prisma.mission.findMany({
+        where: {
+          userId,
+          startDate: { lte: to },
+          OR: [{ endDate: null }, { endDate: { gte: from } }],
+        },
+        select: { id: true, tjm: true, startDate: true, endDate: true },
+        orderBy: { startDate: 'desc' },
+      }),
+      this.prisma.workDay.findMany({
+        where: { userId, date: { gte: from, lte: to } },
+      }),
+    ]);
+    const byDate = new Map(saved.map((d) => [formatDay(d.date), d]));
+    const holidays = new Map<number, Map<string, string>>();
+    const holidayOf = (d: Date) => {
+      const y = d.getUTCFullYear();
+      if (!holidays.has(y)) holidays.set(y, frenchHolidays(y));
+      return holidays.get(y)!.get(formatDay(d)) ?? null;
+    };
+    const days = [];
+    for (let t = from.getTime(); t <= to.getTime(); t += DAY_MS) {
+      const date = new Date(t);
+      const day = formatDay(date);
+      const holiday = holidayOf(date);
+      const weekend = isWeekend(date);
+      // Missions triées de la plus récente : la dernière commencée l'emporte.
+      const mission = missions.find(
+        (m) => m.startDate <= date && (!m.endDate || m.endDate >= date),
+      );
+      const s = byDate.get(day);
+      const standard = mission && !weekend && !holiday ? 1 : 0;
+      const presence = s ? s.presence : standard;
+      days.push({
+        date: day,
+        weekend,
+        holiday,
+        missionId: mission?.id ?? null,
+        tjm: mission?.tjm ?? null,
+        presence,
+        /** Présence saisie à la main (différente de la règle par défaut). */
+        saved: !!s,
+      });
+    }
+    return days;
+  }
+
+  async calendar(userId: number, year: number) {
+    const days = await this.days(userId, utcDay(year, 1, 1), utcDay(year, 12, 31));
+    return {
+      year,
+      days: days.map(({ tjm: _tjm, ...d }) => d),
+    };
+  }
+
+  /**
+   * Présence d'un jour. Égale à la règle par défaut (journée travaillée si jour
+   * ouvré de mission), ou null : la saisie est effacée.
+   */
+  async setDay(userId: number, day: string, input: { presence: number | null }) {
+    const date = parseDay(day);
+    const [d] = await this.days(userId, date, date);
+    if (input.presence && !d.missionId)
+      throw new BadRequestException(
+        'Aucune mission ce jour-là : ajoute ou prolonge une mission.',
+      );
+    const standard = d.missionId && !d.weekend && !d.holiday ? 1 : 0;
+    const presence = input.presence ?? standard;
+    if (presence === standard) {
+      await this.prisma.workDay.deleteMany({ where: { userId, date } });
+    } else {
+      await this.prisma.workDay.upsert({
+        where: { userId_date: { userId, date } },
+        create: { userId, date, presence },
+        update: { presence },
+      });
+    }
+    const [updated] = await this.days(userId, date, date);
+    const { tjm: _tjm, ...rest } = updated;
+    return rest;
+  }
+
+  /** Compte rendu d'activité d'une mission pour un mois (YYYY-MM). */
+  async cra(userId: number, missionId: number, month: string) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))
+      throw new BadRequestException('Mois invalide (AAAA-MM).');
+    const [y, m] = month.split('-').map(Number);
+    const mission = await this.prisma.mission.findFirst({
+      where: { id: missionId, userId },
+      include: missionInclude,
+    });
+    if (!mission) throw new NotFoundException(`Mission ${missionId} introuvable`);
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { name: true },
+    });
+    const days = (
+      await this.days(userId, utcDay(y, m, 1), utcDay(y, m + 1, 0))
+    ).filter(
+      (d) =>
+        d.missionId === missionId &&
+        (d.presence > 0 || (!d.weekend && !d.holiday)),
+    );
+    const total = days.reduce((s, d) => s + d.presence, 0);
+    return {
+      month,
+      consultant: user.name,
+      mission: this.formatMission(mission),
+      days: days.map((d) => ({
+        date: d.date,
+        presence: d.presence,
+        saved: d.saved,
+        weekend: d.weekend,
+        holiday: d.holiday,
+      })),
+      total,
+      amount: total * mission.tjm,
+    };
+  }
+
+  // ---------------------------------------------------------------- Paramètres
+
+  async parameters(userId: number) {
+    await this.ensureDefaults(userId);
+    const [rows, households] = await Promise.all([
+      this.prisma.financeParameter.findMany({
+        where: { userId },
+        orderBy: [{ key: 'asc' }, { year: 'desc' }],
+      }),
+      this.prisma.household.findMany({ where: { userId }, orderBy: { year: 'desc' } }),
+    ]);
+    const now = today();
+    return {
+      parameters: PARAMETER_KEYS.map((key) => ({
+        key,
+        ...PARAMETER_INFO[key],
+        expectedYear: expectedYear(key, now),
+        years: rows
+          .filter((r) => r.key === key)
+          .map((r) => ({ year: r.year, value: r.value, updatedAt: r.updatedAt })),
+      })),
+      households: households.map(({ id: _id, userId: _u, ...h }) => h),
+      householdExpectedYear: householdExpectedYear(now),
+    };
+  }
+
+  async setParameter(userId: number, key: string, year: number, value: unknown) {
+    const k = checkKey(key);
+    checkYear(year);
+    const error = invalidValue(k, value);
+    if (error) throw new BadRequestException(error);
+    const v = value as Prisma.InputJsonValue;
+    await this.prisma.financeParameter.upsert({
+      where: { userId_key_year: { userId, key: k, year } },
+      create: { userId, key: k, year, value: v },
+      update: { value: v },
+    });
+  }
+
+  async removeParameter(userId: number, key: string, year: number) {
+    const k = checkKey(key);
+    const { count } = await this.prisma.financeParameter.deleteMany({
+      where: { userId, key: k, year },
+    });
+    if (!count) throw new NotFoundException('Valeur introuvable');
+  }
+
+  async setHousehold(userId: number, year: number, input: HouseholdInput) {
+    checkYear(year);
+    const minParts = input.couple ? 2 : 1;
+    if (input.taxParts < minParts)
+      throw new BadRequestException(
+        `Au moins ${minParts} part${minParts > 1 ? 's' : ''} pour ${input.couple ? 'un couple' : 'une personne seule'}.`,
+      );
+    await this.prisma.household.upsert({
+      where: { userId_year: { userId, year } },
+      create: { userId, year, ...input },
+      update: input,
+    });
+  }
+
+  async removeHousehold(userId: number, year: number) {
+    const { count } = await this.prisma.household.deleteMany({ where: { userId, year } });
+    if (!count) throw new NotFoundException('Foyer introuvable');
+  }
+
+  /** Valeur d'une année, sinon la plus récente antérieure (provisoire), sinon la plus ancienne. */
+  private async parameter<K extends ParameterKey>(userId: number, key: K, year: number) {
+    const row =
+      (await this.prisma.financeParameter.findFirst({
+        where: { userId, key, year: { lte: year } },
+        orderBy: { year: 'desc' },
+      })) ??
+      (await this.prisma.financeParameter.findFirst({
+        where: { userId, key },
+        orderBy: { year: 'asc' },
+      }));
+    return row
+      ? { year: row.year, value: row.value as unknown as ParameterValues[K] }
+      : null;
+  }
+
+  // ---------------------------------------------------------------- Synthèse
+
+  /**
+   * Projection de l'année : chiffre d'affaires (jours faits et prévus), charges,
+   * rémunération, impôt du foyer et position face au plafond CAF (ressources de
+   * l'année N, qui comptent pour les allocations de N + 2).
+   */
+  async summary(userId: number, year: number, now = new Date()) {
+    checkYear(year);
+    await this.ensureDefaults(userId);
+    const day = formatDay(today(now));
+    const [days, chargesP, socialP, taxP, household, missions] = await Promise.all([
+      this.days(userId, utcDay(year, 1, 1), utcDay(year, 12, 31)),
+      this.parameter(userId, 'CHARGES', year),
+      this.parameter(userId, 'SOCIAL', year),
+      this.parameter(userId, 'TAX', year),
+      this.household(userId, year),
+      this.prisma.mission.findMany({
+        where: { userId },
+        orderBy: { startDate: 'desc' },
+        select: { id: true, tjm: true, startDate: true, endDate: true },
+      }),
+    ]);
+
+    const months = Array.from({ length: 12 }, (_, i) => ({
+      month: i + 1,
+      days: 0,
+      revenue: 0,
+    }));
+    const done = { days: 0, revenue: 0 };
+    const planned = { days: 0, revenue: 0 };
+    for (const d of days) {
+      if (!d.presence || !d.tjm) continue;
+      const revenue = d.presence * d.tjm;
+      const m = months[Number(d.date.slice(5, 7)) - 1];
+      m.days += d.presence;
+      m.revenue += revenue;
+      const bucket = d.date <= day ? done : planned;
+      bucket.days += d.presence;
+      bucket.revenue += revenue;
+    }
+    const revenue = done.revenue + planned.revenue;
+    const charges = chargesP?.value.items ?? [];
+    const chargesTotal = charges.reduce((s, c) => s + c.amount, 0);
+    const socialRate = socialP?.value.rate ?? 0;
+    const pay = remuneration(revenue, chargesTotal, socialRate);
+    const partnerIncome = household?.partnerIncome ?? 0;
+    const tax =
+      taxP && household
+        ? incomeTax(taxP.value, {
+            couple: household.couple,
+            parts: household.taxParts,
+            incomes: [pay.net, partnerIncome],
+            perDeduction: household.perDeduction,
+          })
+        : null;
+    const net = pay.net + partnerIncome - (tax?.tax ?? 0);
+
+    // TJM de référence pour les jours restants : mission en cours, sinon la plus récente.
+    const todayDate = parseDay(day);
+    const current =
+      missions.find(
+        (m) => m.startDate <= todayDate && (!m.endDate || m.endDate >= todayDate),
+      ) ?? missions[0];
+
+    return {
+      year,
+      today: day,
+      revenue: {
+        total: round2(revenue),
+        done: { days: done.days, revenue: round2(done.revenue) },
+        planned: { days: planned.days, revenue: round2(planned.revenue) },
+        months: months.map((m) => ({ ...m, revenue: round2(m.revenue) })),
+      },
+      charges: {
+        year: chargesP?.year ?? null,
+        items: charges,
+        total: round2(chargesTotal),
+      },
+      social: { year: socialP?.year ?? null, rate: socialRate },
+      margin: round2(pay.margin),
+      contributions: round2(pay.contributions),
+      remuneration: round2(pay.net),
+      household,
+      partnerIncome,
+      householdIncome: round2(pay.net + partnerIncome),
+      tax: tax && {
+        year: taxP!.year,
+        allowance: round2(tax.allowance),
+        taxable: round2(tax.taxable),
+        beforeDecote: Math.round(tax.afterCap),
+        decote: Math.round(tax.decote),
+        amount: tax.tax,
+      },
+      net: round2(net),
+      netMonthly: round2(net / 12),
+      caf: await this.caf(userId, year, {
+        net: pay.net,
+        revenue,
+        chargesTotal,
+        socialRate,
+        household,
+        allowance: taxP?.value.allowance ?? null,
+        tjm: current?.tjm ?? null,
+      }),
+    };
+  }
+
+  private async caf(
+    userId: number,
+    year: number,
+    o: {
+      net: number;
+      revenue: number;
+      chargesTotal: number;
+      socialRate: number;
+      household: Awaited<ReturnType<FinanceService['household']>>;
+      allowance: ParameterValues['TAX']['allowance'] | null;
+      tjm: number | null;
+    },
+  ) {
+    const allowanceYear = year + 2;
+    const ceilingsP = await this.parameter(userId, 'CAF', allowanceYear);
+    const children = o.household?.cafChildren ?? 0;
+    const ceilings = ceilingsP && cafCeilings(ceilingsP.value, children);
+    if (!o.household || !o.allowance || !ceilingsP || !ceilings) {
+      return {
+        allowanceYear,
+        available: false as const,
+        reason: !o.household
+          ? 'HOUSEHOLD'
+          : !ceilingsP
+            ? 'CEILINGS'
+            : !ceilings
+              ? 'CHILDREN'
+              : 'TAX',
+      };
+    }
+    const partnerIncome = o.household.partnerIncome;
+    const resources = cafResources([o.net, partnerIncome], o.allowance);
+    const maxRevenue = maxRevenueUnder(ceilings.tier1, {
+      charges: o.chargesTotal,
+      socialRate: o.socialRate,
+      partnerIncome,
+      allowance: o.allowance,
+    });
+    const margin = maxRevenue - o.revenue;
+    const tier = resources <= ceilings.tier1 ? 0 : resources <= ceilings.tier2 ? 1 : 2;
+    const ratio = resources / ceilings.tier1;
+    // Taux plein, divisé par 2 entre les plafonds, par 4 au-delà.
+    const full = ceilingsP.value.monthly ?? null;
+    const monthly = (t: number) => round2(full! / [1, 2, 4][t]);
+    return {
+      allowanceYear,
+      available: true as const,
+      ceilingsYear: ceilingsP.year,
+      children,
+      tier1: ceilings.tier1,
+      tier2: ceilings.tier2,
+      resources: round2(resources),
+      ratio: round2(ratio),
+      status:
+        resources > ceilings.tier1
+          ? ('EXCEEDED' as const)
+          : ratio >= CAF_WARNING_RATIO
+            ? ('NEAR' as const)
+            : ('OK' as const),
+      tier,
+      /** Chiffre d'affaires encore possible (négatif : dépassement) avant le premier plafond. */
+      revenueMargin: round2(margin),
+      tjm: o.tjm,
+      /** Jours de mission encore possibles au TJM de référence (par demi-journée). */
+      daysMargin: o.tjm ? Math.floor((margin / o.tjm) * 2) / 2 : null,
+      amounts:
+        full === null
+          ? null
+          : { year: ceilingsP.year, monthly: [monthly(0), monthly(1), monthly(2)] },
+    };
+  }
+
+  private async household(userId: number, year: number) {
+    const row = await this.prisma.household.findFirst({
+      where: { userId, year: { lte: year } },
+      orderBy: { year: 'desc' },
+    });
+    if (!row) return null;
+    const { id: _id, userId: _u, ...h } = row;
+    return { ...h, provisional: row.year !== year };
+  }
+
+  // ---------------------------------------------------------------- Alertes
+
+  /**
+   * Alertes des finances d'un utilisateur qui les utilise (au moins une valeur
+   * annuelle) : valeurs de l'année à saisir, revenus projetés proches du plafond CAF
+   * ou au-dessus.
+   */
+  async alerts(userId: number, now = new Date()): Promise<FinanceAlert[]> {
+    const [rows, households] = await Promise.all([
+      this.prisma.financeParameter.findMany({
+        where: { userId },
+        select: { key: true, year: true },
+      }),
+      this.prisma.household.findMany({ where: { userId }, select: { year: true } }),
+    ]);
+    if (!rows.length) return [];
+    const day = today(now);
+    const alerts: FinanceAlert[] = [];
+    for (const key of PARAMETER_KEYS) {
+      const expected = expectedYear(key, day);
+      if (rows.some((r) => r.key === key && r.year >= expected)) continue;
+      const info = PARAMETER_INFO[key];
+      const label =
+        info.yearOf === 'income'
+          ? `${info.label} (revenus ${expected}) à saisir`
+          : `${info.label} ${expected} à saisir`;
+      alerts.push({
+        type: NotificationType.FINANCE_PARAMETER_MISSING,
+        message: label,
+        dedupeKey: `FINANCE_PARAMETER_MISSING:${userId}:${key}:${expected}`,
+      });
+    }
+    const hYear = householdExpectedYear(day);
+    if (!households.some((h) => h.year >= hYear)) {
+      alerts.push({
+        type: NotificationType.FINANCE_PARAMETER_MISSING,
+        message: `Foyer ${hYear} à renseigner (revenus du conjoint, parts, enfants)`,
+        dedupeKey: `FINANCE_PARAMETER_MISSING:${userId}:HOUSEHOLD:${hYear}`,
+      });
+    }
+
+    const year = day.getUTCFullYear();
+    const { caf } = await this.summary(userId, year, now);
+    if (caf.available && caf.status !== 'OK') {
+      const exceeded = caf.status === 'EXCEEDED';
+      const days =
+        caf.daysMargin === null
+          ? ''
+          : exceeded
+            ? `, soit ${Math.abs(caf.daysMargin)} jours de trop`
+            : `, soit ${caf.daysMargin} jours de mission encore possibles`;
+      alerts.push({
+        type: exceeded
+          ? NotificationType.CAF_CEILING_EXCEEDED
+          : NotificationType.CAF_CEILING_NEAR,
+        message: exceeded
+          ? `Revenus ${year} projetés au-dessus du plafond CAF : ${euros(caf.resources)} pour ${euros(caf.tier1)}${days}`
+          : `Revenus ${year} projetés à ${Math.round(caf.ratio * 100)} % du plafond CAF : ${euros(caf.resources)} pour ${euros(caf.tier1)}${days}`,
+        dedupeKey: `${exceeded ? 'CAF_CEILING_EXCEEDED' : 'CAF_CEILING_NEAR'}:${userId}:${year}`,
+      });
+    }
+    return alerts;
+  }
+}
+
+function utcDay(y: number, m: number, d: number) {
+  return new Date(Date.UTC(y, m - 1, d));
+}
+
+/** Le foyer d'une année est attendu fin janvier de cette année. */
+function householdExpectedYear(day: Date) {
+  const y = day.getUTCFullYear();
+  return day.getTime() >= Date.UTC(y, 0, 31) ? y : y - 1;
+}
+
+function checkKey(key: string): ParameterKey {
+  if (!(PARAMETER_KEYS as string[]).includes(key))
+    throw new NotFoundException(`Paramètre ${key} inconnu`);
+  return key as ParameterKey;
+}
+
+function checkYear(year: number) {
+  if (!Number.isInteger(year) || year < 2000 || year > 2100)
+    throw new BadRequestException('Année invalide');
+}

@@ -61,6 +61,11 @@ model User {
   stages        PipelineStage[]
   tags          Tag[]
   refLists      RefList[]
+  notifications Notification[]
+  missions          Mission[]
+  workDays          WorkDay[]
+  financeParameters FinanceParameter[]
+  households        Household[]
 }
 
 /// Session de connexion. L'identifiant est l'empreinte SHA-256 du jeton du cookie :
@@ -124,6 +129,9 @@ enum NotificationType {
   ACTION_UPCOMING // Action dans les 7 prochains jours
   STALE_OPPORTUNITY // Piste active sans contact depuis le délai de relance (14 jours par défaut)
   NO_RESPONSE // Délai de réponse dépassé sans nouvelles : clôture proposée
+  FINANCE_PARAMETER_MISSING // Valeur annuelle des finances (barème, plafond, taux) à saisir
+  CAF_CEILING_NEAR // Revenus projetés du foyer proches du plafond CAF
+  CAF_CEILING_EXCEEDED // Revenus projetés du foyer au-dessus du plafond CAF
 }
 
 /// Société : entreprise où l'on travaille, ou intermédiaire (apporteur d'affaires,
@@ -147,6 +155,7 @@ model Company {
   contacts                  Contact[]
   opportunities             Opportunity[] @relation("OpportunityCompany")
   intermediaryOpportunities Opportunity[] @relation("OpportunityIntermediary")
+  missions                  Mission[]
 
   @@unique([userId, name])
 }
@@ -359,12 +368,15 @@ model Notification {
   readAt    DateTime?
   createdAt DateTime         @default(now())
 
-  opportunityId Int
-  opportunity   Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  userId        Int
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Piste concernée ; null pour une alerte des finances.
+  opportunityId Int?
+  opportunity   Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
   actionId      Int?
-  action        Action?     @relation(fields: [actionId], references: [id], onDelete: Cascade)
+  action        Action?      @relation(fields: [actionId], references: [id], onDelete: Cascade)
 
-  @@index([readAt])
+  @@index([userId, readAt])
 }
 
 /// Listes déroulantes modifiables : PLATFORM, CONTRACT_TYPE, CHANNEL, INTERMEDIARY_TYPE, INTERVIEW_TYPE.
@@ -477,4 +489,84 @@ model TransitTime {
   user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, origin, destination])
+}
+
+/// Mission chez un client : son TJM chiffre les jours travaillés du calendrier
+/// (WorkDay) et elle donne l'en-tête du compte rendu d'activité (CRA).
+model Mission {
+  id            Int       @id @default(autoincrement())
+  /// Taux journalier moyen, en euros HT.
+  tjm           Int
+  startDate     DateTime  @db.Date
+  /// Fin connue ou prévue ; null : mission en cours sans date de fin.
+  endDate       DateTime? @db.Date
+  /// Poste occupé, repris sur le CRA (« Tech Lead »).
+  role          String?
+  /// Signataire du CRA chez le client.
+  clientSigner  String?
+  notes         String?
+  createdAt     DateTime  @default(now())
+
+  companyId Int
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  userId    Int
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, startDate])
+}
+
+/// Présence saisie pour un jour. Sans saisie, un jour ouvré (ni week-end ni férié)
+/// compris dans une mission compte comme travaillé : seules les exceptions (congés,
+/// demi-journées, férié travaillé) sont enregistrées.
+model WorkDay {
+  id       Int      @id @default(autoincrement())
+  date     DateTime @db.Date
+  /// 0, 0.5 ou 1 journée.
+  presence Float
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+}
+
+/// Valeur annuelle des finances : barème de l'impôt, plafonds et montants CAF,
+/// taux de cotisations, charges de la société. La forme de « value » dépend de la clé
+/// (voir src/finance/parameters.ts). Une année sans valeur reprend la plus récente,
+/// signalée comme provisoire.
+model FinanceParameter {
+  id        Int      @id @default(autoincrement())
+  /// TAX, CAF_CEILINGS, CAF_AMOUNTS, SOCIAL, CHARGES.
+  key       String
+  /// Année des revenus (TAX, SOCIAL, CHARGES) ou d'application (CAF_*).
+  year      Int
+  value     Json
+  updatedAt DateTime @updatedAt
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key, year])
+}
+
+/// Foyer fiscal pour une année de revenus.
+model Household {
+  id            Int     @id @default(autoincrement())
+  year          Int
+  /// Marié ou pacsé : imposition commune.
+  couple        Boolean @default(true)
+  /// Nombre de parts du quotient familial.
+  taxParts      Float
+  /// Enfants à charge au sens de la CAF (allocations familiales).
+  cafChildren   Int     @default(0)
+  /// Salaire net imposable annuel du conjoint (cumul de la fiche de paie de décembre),
+  /// avant l'abattement de 10 % (euros).
+  partnerIncome Int     @default(0)
+  /// Versements sur un PER déduits du revenu imposable (euros). Sans effet sur la CAF.
+  perDeduction  Int     @default(0)
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, year])
 }

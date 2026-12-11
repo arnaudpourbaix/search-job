@@ -100,3 +100,6 @@ docs             Documentation fonctionnelle
   (installation dans [apps/extension](apps/extension/README.md)), alertes mail Free-Work
   ([tools/gmail-alerts](tools/gmail-alerts/README.md)), synthèse et création de piste, jetons
   d'accès.
+- [Finances](docs/finances.md) : missions, calendrier des jours travaillés, compte rendu
+  d'activité, projection des revenus (EURL à l'IS), impôt, plafond CAF et valeurs annuelles à
+  mettre à jour.

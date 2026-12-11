@@ -1,0 +1,17 @@
+/* Impression du compte rendu d'activité : seule la feuille est imprimée. */
+@media print {
+  .mantine-AppShell-header,
+  .mantine-AppShell-navbar,
+  .no-print {
+    display: none !important;
+  }
+
+  .mantine-AppShell-main {
+    padding: 0 !important;
+  }
+
+  .print-sheet {
+    border: none !important;
+    padding: 0 !important;
+  }
+}

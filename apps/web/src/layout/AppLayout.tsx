@@ -1,35 +1,80 @@
-import { AppShell, Badge, Burger, Group, NavLink, Title } from '@mantine/core'
+import {
+  AppShell,
+  Badge,
+  Burger,
+  Button,
+  Group,
+  NavLink,
+  SegmentedControl,
+  Title,
+} from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import {
   IconBriefcase,
   IconAddressBook,
+  IconAdjustments,
   IconBuildingSkyscraper,
+  IconCalendarMonth,
+  IconCoin,
+  IconFileText,
   IconFlag,
   IconLayoutDashboard,
   IconLayoutKanban,
   IconRadar,
+  IconSearch,
   IconSettings,
+  type Icon,
 } from '@tabler/icons-react'
-import { NavLink as RouterNavLink, Outlet } from 'react-router'
+import { Link, NavLink as RouterNavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useCaptureCounts } from '../captures.ts'
 import { CampaignSelect } from '../components/CampaignSelect.tsx'
 import { NotificationBell } from '../components/NotificationBell.tsx'
 import { UserMenu } from '../components/UserMenu.tsx'
 
-const links = [
-  { to: '/', label: 'Tableau de bord', icon: IconLayoutDashboard },
-  { to: '/pistes', label: 'Pistes', icon: IconBriefcase },
-  { to: '/reperages', label: 'Repérages', icon: IconRadar },
-  { to: '/pipeline', label: 'Pipeline', icon: IconLayoutKanban },
-  { to: '/contacts', label: 'Contacts', icon: IconAddressBook },
-  { to: '/entreprises', label: 'Entreprises', icon: IconBuildingSkyscraper },
-  { to: '/campagnes', label: 'Campagnes', icon: IconFlag },
-  { to: '/parametres', label: 'Paramètres', icon: IconSettings },
+type DomainLink = { to: string; label: string; icon: Icon }
+
+/** Domaines de l'application : choisis dans l'en-tête, leurs pages dans le menu de gauche. */
+const DOMAINS: { key: string; label: string; icon: Icon; home: string; links: DomainLink[] }[] = [
+  {
+    key: 'recherche',
+    label: 'Recherche',
+    icon: IconSearch,
+    home: '/',
+    links: [
+      { to: '/', label: 'Tableau de bord', icon: IconLayoutDashboard },
+      { to: '/pistes', label: 'Pistes', icon: IconBriefcase },
+      { to: '/reperages', label: 'Repérages', icon: IconRadar },
+      { to: '/pipeline', label: 'Pipeline', icon: IconLayoutKanban },
+      { to: '/contacts', label: 'Contacts', icon: IconAddressBook },
+      { to: '/entreprises', label: 'Entreprises', icon: IconBuildingSkyscraper },
+      { to: '/campagnes', label: 'Campagnes', icon: IconFlag },
+      { to: '/parametres', label: 'Paramètres', icon: IconSettings },
+    ],
+  },
+  {
+    key: 'finances',
+    label: 'Finances',
+    icon: IconCoin,
+    home: '/finances',
+    links: [
+      { to: '/finances', label: 'Synthèse', icon: IconCoin },
+      { to: '/finances/calendrier', label: 'Calendrier', icon: IconCalendarMonth },
+      { to: '/finances/missions', label: 'Missions', icon: IconFileText },
+      { to: '/finances/parametres', label: 'Paramètres', icon: IconAdjustments },
+    ],
+  },
 ]
+
+/** Domaine d'une adresse : les pages /finances…, sinon la recherche. */
+const domainOf = (path: string) =>
+  path === '/finances' || path.startsWith('/finances/') ? DOMAINS[1] : DOMAINS[0]
 
 export function AppLayout() {
   const [opened, { toggle, close }] = useDisclosure()
   const { data: counts } = useCaptureCounts()
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const domain = domainOf(pathname)
 
   return (
     <AppShell
@@ -42,11 +87,27 @@ export function AppLayout() {
           <Group gap="sm" wrap="nowrap">
             <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="Menu" />
             <Title order={4} visibleFrom="xs" style={{ whiteSpace: 'nowrap' }}>
-              Job Search
+              Freelance Pilot
             </Title>
+            <Group gap={4} wrap="nowrap" visibleFrom="sm" ml="md" component="nav" aria-label="Domaines">
+              {DOMAINS.map((d) => (
+                <Button
+                  key={d.key}
+                  component={Link}
+                  to={d.home}
+                  variant={d === domain ? 'light' : 'subtle'}
+                  color={d === domain ? undefined : 'gray'}
+                  leftSection={<d.icon size={16} />}
+                  aria-current={d === domain ? 'page' : undefined}
+                >
+                  {d.label}
+                </Button>
+              ))}
+            </Group>
           </Group>
           <Group gap="xs" wrap="nowrap">
-            <CampaignSelect />
+            {/* Les campagnes ne concernent que la recherche. */}
+            {domain.key === 'recherche' && <CampaignSelect />}
             <NotificationBell />
             <UserMenu />
           </Group>
@@ -54,14 +115,26 @@ export function AppLayout() {
       </AppShell.Header>
 
       <AppShell.Navbar p="xs">
-        {links.map(({ to, label, icon: Icon }) => (
+        {/* Sur téléphone, l'en-tête n'a pas la place : choix du domaine en haut du menu. */}
+        <SegmentedControl
+          hiddenFrom="sm"
+          fullWidth
+          mb="xs"
+          value={domain.key}
+          onChange={(key) => {
+            const d = DOMAINS.find((x) => x.key === key)!
+            void navigate(d.home)
+          }}
+          data={DOMAINS.map((d) => ({ value: d.key, label: d.label }))}
+        />
+        {domain.links.map(({ to, label, icon: LinkIcon }) => (
           <NavLink
             key={to}
             component={RouterNavLink}
             to={to}
-            end={to === '/'}
+            end={to === domain.home}
             label={label}
-            leftSection={<Icon size={18} />}
+            leftSection={<LinkIcon size={18} />}
             rightSection={
               to === '/reperages' && counts?.inbox ? (
                 <Badge size="sm" variant="light" circle={counts.inbox < 10}>

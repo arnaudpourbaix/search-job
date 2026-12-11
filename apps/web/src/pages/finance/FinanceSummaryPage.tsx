@@ -1,0 +1,305 @@
+import {
+  Alert,
+  Anchor,
+  Badge,
+  Card,
+  Center,
+  Group,
+  Loader,
+  Progress,
+  SimpleGrid,
+  Stack,
+  Table,
+  Text,
+  Title,
+  Tooltip,
+} from '@mantine/core'
+import { IconInfoCircle } from '@tabler/icons-react'
+import type { ReactNode } from 'react'
+import { Link } from 'react-router'
+import {
+  MONTHS,
+  decimal,
+  euros,
+  percent,
+  useFinanceSummary,
+  type CafStatus,
+  type FinanceSummary,
+} from '../../finance.ts'
+import { YearSelect } from './YearSelect.tsx'
+import { useYear } from './useYear.ts'
+
+const STATUS: Record<CafStatus, { color: string; label: string }> = {
+  OK: { color: 'teal', label: 'Sous le plafond' },
+  NEAR: { color: 'orange', label: 'Proche du plafond' },
+  EXCEEDED: { color: 'red', label: 'Plafond dépassé' },
+}
+
+const MISSING: Record<string, string> = {
+  HOUSEHOLD: 'Renseigne le foyer (revenus du conjoint, enfants) dans les paramètres.',
+  CEILINGS: 'Saisis les allocations familiales (plafonds de ressources) dans les paramètres.',
+  CHILDREN: 'Pas d’allocations familiales avec moins de 2 enfants à charge.',
+  TAX: 'Saisis le barème de l’impôt (abattement pour frais professionnels) dans les paramètres.',
+}
+
+const toParameters = <Anchor component={Link} to="/finances/parametres">Paramètres des finances</Anchor>
+
+function CafCard({ s }: { s: FinanceSummary }) {
+  const caf = s.caf
+  if (!caf.available) {
+    return (
+      <Card withBorder>
+        <Title order={4}>Plafond CAF</Title>
+        <Text size="sm" c="dimmed" mb="sm">
+          Revenus {s.year}, retenus pour les allocations familiales {caf.allowanceYear}.
+        </Text>
+        <Alert color="gray" icon={<IconInfoCircle />}>
+          {MISSING[caf.reason]} {toParameters}
+        </Alert>
+      </Card>
+    )
+  }
+  const { color, label } = STATUS[caf.status]
+  const lost = caf.amounts && (caf.amounts.monthly[0] - caf.amounts.monthly[1]) * 12
+  return (
+    <Card withBorder>
+      <Group justify="space-between" align="flex-start">
+        <div>
+          <Title order={4}>Plafond CAF</Title>
+          <Text size="sm" c="dimmed">
+            Revenus {s.year}, retenus pour les allocations familiales {caf.allowanceYear}
+          </Text>
+        </div>
+        <Badge color={color} size="lg" variant="light">
+          {label}
+        </Badge>
+      </Group>
+      <Group justify="space-between" mt="md" mb={4}>
+        <Text size="sm">
+          Ressources du foyer projetées : <b>{euros(caf.resources)}</b>
+        </Text>
+        <Text size="sm">
+          Plafond : <b>{euros(caf.tier1)}</b>
+        </Text>
+      </Group>
+      <Progress
+        value={Math.min(100, caf.ratio * 100)}
+        color={color}
+        size="xl"
+        aria-label={`${percent(caf.ratio)} du plafond`}
+      />
+      <Text size="sm" mt="sm">
+        {caf.revenueMargin >= 0 ? (
+          <>
+            Encore <b>{euros(caf.revenueMargin)}</b> de chiffre d’affaires possible
+            {caf.daysMargin !== null && (
+              <>
+                , soit <b>{decimal(caf.daysMargin)} jours</b> à {euros(caf.tjm!)}
+              </>
+            )}
+            .
+          </>
+        ) : (
+          <>
+            Dépassement de <b>{euros(-caf.revenueMargin)}</b> de chiffre d’affaires
+            {caf.daysMargin !== null && (
+              <>
+                , soit <b>{decimal(-caf.daysMargin)} jours</b> de trop à {euros(caf.tjm!)}
+              </>
+            )}
+            .
+          </>
+        )}
+      </Text>
+      {caf.amounts && (
+        <Text size="sm" mt={4}>
+          Allocations ({caf.children} enfants) : {euros(caf.amounts.monthly[caf.tier])} par mois
+          {caf.tier > 0
+            ? `, au lieu de ${euros(caf.amounts.monthly[0])}`
+            : lost
+              ? ` ; au-dessus du plafond : ${euros(caf.amounts.monthly[1])}, soit ${euros(lost)} de moins par an`
+              : ''}
+          .
+        </Text>
+      )}
+      <Text size="xs" c="dimmed" mt="sm">
+        Plafond {caf.ceilingsYear} pour {caf.children} enfants
+        {caf.ceilingsYear < caf.allowanceYear &&
+          ` (dernier connu : celui de ${caf.allowanceYear} sera revalorisé)`}
+        . Second plafond : {euros(caf.tier2)}. Ressources : rémunération et revenus du conjoint,
+        après l’abattement pour frais professionnels.
+      </Text>
+    </Card>
+  )
+}
+
+function Row({
+  label,
+  value,
+  strong,
+  hint,
+}: {
+  label: ReactNode
+  value: ReactNode
+  strong?: boolean
+  hint?: ReactNode
+}) {
+  return (
+    <Table.Tr>
+      <Table.Td>
+        <Text size="sm" fw={strong ? 700 : undefined}>
+          {label}
+        </Text>
+        {hint && (
+          <Text size="xs" c="dimmed">
+            {hint}
+          </Text>
+        )}
+      </Table.Td>
+      <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
+        <Text size="sm" fw={strong ? 700 : undefined}>
+          {value}
+        </Text>
+      </Table.Td>
+    </Table.Tr>
+  )
+}
+
+/** Valeur d'une autre année reprise faute de mieux. */
+const provisional = (used: number | null, expected: number) =>
+  used !== null && used !== expected ? (
+    <Tooltip label={`Valeur ${expected} non saisie : celle de ${used} est reprise`}>
+      <Badge size="xs" color="orange" variant="light" ml={6}>
+        {used}
+      </Badge>
+    </Tooltip>
+  ) : null
+
+function IncomeCard({ s }: { s: FinanceSummary }) {
+  return (
+    <Card withBorder>
+      <Title order={4} mb="xs">
+        Revenus {s.year}
+      </Title>
+      <Table>
+        <Table.Tbody>
+          <Row
+            label="Chiffre d’affaires HT"
+            value={euros(s.revenue.total)}
+            strong
+            hint={`${decimal(s.revenue.done.days)} jours faits, ${decimal(s.revenue.planned.days)} prévus`}
+          />
+          <Row
+            label={<>Charges de la société{provisional(s.charges.year, s.year)}</>}
+            value={`− ${euros(s.charges.total)}`}
+            hint={s.charges.items.map((c) => `${c.label} ${euros(c.amount)}`).join(' · ')}
+          />
+          <Row label="Marge" value={euros(s.margin)} strong />
+          <Row
+            label={<>Cotisations sociales{provisional(s.social.year, s.year)}</>}
+            value={`− ${euros(s.contributions)}`}
+            hint={`${percent(s.social.rate, 1)} de la rémunération nette`}
+          />
+          <Row label="Rémunération nette (avant impôt)" value={euros(s.remuneration)} strong />
+          <Row
+            label={
+              <>
+                Revenus du conjoint
+                {s.household && provisional(s.household.year, s.year)}
+              </>
+            }
+            value={s.household ? `+ ${euros(s.partnerIncome)}` : '—'}
+          />
+          <Row label="Revenu du foyer avant impôt" value={euros(s.householdIncome)} strong />
+          <Row
+            label={<>Impôt sur le revenu{s.tax && provisional(s.tax.year, s.year)}</>}
+            value={s.tax ? `− ${euros(s.tax.amount)}` : '—'}
+            hint={
+              s.tax
+                ? `Imposable ${euros(s.tax.taxable)} (abattement ${euros(s.tax.allowance)})` +
+                  (s.tax.decote ? `, décote ${euros(s.tax.decote)} sur ${euros(s.tax.beforeDecote)}` : '') +
+                  `, ${decimal(s.household!.taxParts)} parts`
+                : 'Foyer à renseigner dans les paramètres'
+            }
+          />
+          <Row label="Revenu net du foyer" value={euros(s.net)} strong />
+          <Row label="Par mois" value={euros(s.netMonthly)} strong />
+        </Table.Tbody>
+      </Table>
+    </Card>
+  )
+}
+
+function MonthsCard({ s }: { s: FinanceSummary }) {
+  const current = s.today.startsWith(String(s.year)) ? Number(s.today.slice(5, 7)) : null
+  return (
+    <Card withBorder>
+      <Title order={4} mb="xs">
+        Chiffre d’affaires par mois
+      </Title>
+      <Table striped>
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th>Mois</Table.Th>
+            <Table.Th ta="right">Jours</Table.Th>
+            <Table.Th ta="right">CA HT</Table.Th>
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {s.revenue.months.map((m) => (
+            <Table.Tr key={m.month} fw={m.month === current ? 700 : undefined}>
+              <Table.Td>
+                <Anchor
+                  component={Link}
+                  to={`/finances/calendrier?annee=${s.year}#mois-${m.month}`}
+                  size="sm"
+                  c="inherit"
+                >
+                  {MONTHS[m.month - 1]}
+                </Anchor>
+              </Table.Td>
+              <Table.Td ta="right">{m.days ? decimal(m.days) : '—'}</Table.Td>
+              <Table.Td ta="right">{m.revenue ? euros(m.revenue) : '—'}</Table.Td>
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+    </Card>
+  )
+}
+
+export function FinanceSummaryPage() {
+  const [year, setYear] = useYear()
+  const { data, isPending, isError, error } = useFinanceSummary(year)
+
+  return (
+    <Stack>
+      <Group justify="space-between">
+        <Title order={2}>Finances</Title>
+        <YearSelect year={year} onChange={setYear} />
+      </Group>
+      {isPending ? (
+        <Center p="xl">
+          <Loader />
+        </Center>
+      ) : isError ? (
+        <Alert color="red">{error.message}</Alert>
+      ) : (
+        <>
+          <CafCard s={data} />
+          <SimpleGrid cols={{ base: 1, md: 2 }}>
+            <IncomeCard s={data} />
+            <MonthsCard s={data} />
+          </SimpleGrid>
+          <Text size="xs" c="dimmed">
+            Jours prévus : jours ouvrés des missions, hors congés saisis dans le{' '}
+            <Anchor component={Link} to={`/finances/calendrier?annee=${year}`} size="xs">
+              calendrier
+            </Anchor>
+            . Toute la marge est versée en rémunération (EURL à l’IS, ni IS ni dividendes).
+          </Text>
+        </>
+      )}
+    </Stack>
+  )
+}

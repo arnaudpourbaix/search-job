@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -82,6 +83,11 @@ export class CompaniesService {
 
   /** Contacts et pistes restent, sans entreprise. */
   async remove(userId: number, id: number) {
+    // Les missions des finances gardent leur client (CRA, chiffre d'affaires).
+    if (await this.prisma.mission.count({ where: { companyId: id, userId } }))
+      throw new BadRequestException(
+        'Cette entreprise est le client d’une mission : supprime d’abord la mission.',
+      );
     const { count } = await this.prisma.company.deleteMany({
       where: { id, userId },
     });

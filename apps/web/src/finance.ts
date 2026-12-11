@@ -1,0 +1,276 @@
+import { notifications } from '@mantine/notifications'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api } from './api.ts'
+import type { Day, Ref } from './types.ts'
+
+export type Mission = {
+  id: number
+  company: Ref
+  tjm: number
+  startDate: Day
+  endDate: Day | null
+  role: string | null
+  clientSigner: string | null
+  notes: string | null
+}
+export type MissionInput = Omit<Mission, 'id' | 'company'> & { companyId: number }
+
+export type CalendarDay = {
+  date: Day
+  weekend: boolean
+  holiday: string | null
+  missionId: number | null
+  presence: number
+  /** Saisie à la main (exception à la règle par défaut). */
+  saved: boolean
+}
+
+/**
+ * Présence suivante au clic. Jour ouvré : travaillé → congé → demi-journée → travaillé.
+ * Week-end ou férié (non travaillé par défaut) : 0 → travaillé → demi-journée → 0.
+ */
+export function nextPresence(d: Pick<CalendarDay, 'presence' | 'weekend' | 'holiday'>) {
+  const off = d.weekend || !!d.holiday
+  if (d.presence === 1) return off ? 0.5 : 0
+  if (d.presence === 0.5) return off ? 0 : 1
+  return off ? 1 : 0.5
+}
+
+export type Household = {
+  year: number
+  couple: boolean
+  taxParts: number
+  cafChildren: number
+  partnerIncome: number
+  perDeduction: number
+}
+
+export type TaxValue = {
+  brackets: { from: number; rate: number }[]
+  halfPartCap: number
+  decote: { single: number; couple: number; rate: number }
+  allowance: { rate: number; min: number; max: number }
+}
+/** Plafonds pour 2 enfants, majoration par enfant en plus, allocations du foyer au taux plein. */
+export type CafValue = {
+  tier1: number
+  tier2: number
+  perExtraChild: number
+  monthly: number | null
+}
+export type Triple = [number, number, number]
+export type SocialValue = { rate: number }
+export type ChargesValue = { items: { label: string; amount: number }[] }
+
+export type ParameterValues = {
+  TAX: TaxValue
+  CAF: CafValue
+  SOCIAL: SocialValue
+  CHARGES: ChargesValue
+}
+export type ParameterKey = keyof ParameterValues
+
+export type ParameterInfo<K extends ParameterKey = ParameterKey> = {
+  key: K
+  label: string
+  yearOf: 'income' | 'application'
+  expectedYear: number
+  years: { year: number; value: ParameterValues[K]; updatedAt: string }[]
+}
+
+export type FinanceParameters = {
+  parameters: ParameterInfo[]
+  households: Household[]
+  householdExpectedYear: number
+}
+
+export type CafStatus = 'OK' | 'NEAR' | 'EXCEEDED'
+
+export type FinanceSummary = {
+  year: number
+  today: Day
+  revenue: {
+    total: number
+    done: { days: number; revenue: number }
+    planned: { days: number; revenue: number }
+    months: { month: number; days: number; revenue: number }[]
+  }
+  charges: { year: number | null; items: { label: string; amount: number }[]; total: number }
+  social: { year: number | null; rate: number }
+  margin: number
+  contributions: number
+  remuneration: number
+  household: (Household & { provisional: boolean }) | null
+  partnerIncome: number
+  householdIncome: number
+  tax: {
+    year: number
+    allowance: number
+    taxable: number
+    beforeDecote: number
+    decote: number
+    amount: number
+  } | null
+  net: number
+  netMonthly: number
+  caf:
+    | {
+        allowanceYear: number
+        available: false
+        reason: 'HOUSEHOLD' | 'CEILINGS' | 'CHILDREN' | 'TAX'
+      }
+    | {
+        allowanceYear: number
+        available: true
+        ceilingsYear: number
+        children: number
+        tier1: number
+        tier2: number
+        resources: number
+        ratio: number
+        status: CafStatus
+        tier: number
+        revenueMargin: number
+        tjm: number | null
+        daysMargin: number | null
+        amounts: { year: number; monthly: Triple } | null
+      }
+}
+
+export type Cra = {
+  month: string
+  consultant: string | null
+  mission: Mission
+  days: Omit<CalendarDay, 'missionId'>[]
+  total: number
+  amount: number
+}
+
+const KEY = ['finance']
+const DAY_MUTATION = ['finance', 'day']
+
+/** 12 345 € (sans décimales). */
+export const euros = (n: number) =>
+  `${Math.round(n).toLocaleString('fr-FR')} €`
+
+/** 0,46 → 46 % */
+export const percent = (rate: number, digits = 0) =>
+  `${(rate * 100).toLocaleString('fr-FR', { maximumFractionDigits: digits })} %`
+
+/** 4.5 → « 4,5 » */
+export const decimal = (n: number) => n.toLocaleString('fr-FR', { maximumFractionDigits: 2 })
+
+export const MONTHS = [
+  'Janvier',
+  'Février',
+  'Mars',
+  'Avril',
+  'Mai',
+  'Juin',
+  'Juillet',
+  'Août',
+  'Septembre',
+  'Octobre',
+  'Novembre',
+  'Décembre',
+]
+
+export const useFinanceSummary = (year: number) =>
+  useQuery({
+    queryKey: [...KEY, 'summary', year],
+    queryFn: () => api.get<FinanceSummary>(`/finance/summary?year=${year}`),
+  })
+
+export const useCalendar = (year: number) =>
+  useQuery({
+    queryKey: [...KEY, 'calendar', year],
+    queryFn: async () =>
+      (await api.get<{ days: CalendarDay[] }>(`/finance/calendar?year=${year}`)).days,
+  })
+
+export const useMissions = () =>
+  useQuery({ queryKey: [...KEY, 'missions'], queryFn: () => api.get<Mission[]>('/finance/missions') })
+
+export const useFinanceParameters = () =>
+  useQuery({
+    queryKey: [...KEY, 'parameters'],
+    queryFn: () => api.get<FinanceParameters>('/finance/parameters'),
+  })
+
+export const useCra = (missionId: number | null, month: string) =>
+  useQuery({
+    queryKey: [...KEY, 'cra', missionId, month],
+    queryFn: () => api.get<Cra>(`/finance/cra?missionId=${missionId}&month=${month}`),
+    enabled: missionId !== null,
+  })
+
+/** Toute modification des finances rafraîchit la synthèse, le calendrier et le CRA. */
+export function useFinanceMutations() {
+  const qc = useQueryClient()
+  const onSuccess = () => qc.invalidateQueries({ queryKey: KEY })
+  return {
+    createMission: useMutation({
+      mutationFn: (input: MissionInput) => api.post<Mission>('/finance/missions', input),
+      onSuccess,
+    }),
+    updateMission: useMutation({
+      mutationFn: ({ id, ...input }: MissionInput & { id: number }) =>
+        api.patch<Mission>(`/finance/missions/${id}`, input),
+      onSuccess,
+    }),
+    removeMission: useMutation({
+      mutationFn: (id: number) => api.delete(`/finance/missions/${id}`),
+      onSuccess,
+    }),
+    /**
+     * Présence d'un jour, affichée tout de suite dans le calendrier (clics rapides) ;
+     * la réponse de l'API y remplace le jour, la synthèse et le CRA sont rechargés.
+     */
+    setDay: useMutation({
+      mutationKey: DAY_MUTATION,
+      // Les clics s'enregistrent dans l'ordre, l'un après l'autre.
+      scope: { id: 'finance-days' },
+      mutationFn: ({ date, presence }: { date: Day; presence: number; year: number }) =>
+        api.put<CalendarDay>(`/finance/days/${date}`, { presence }),
+      onMutate: ({ date, presence, year }) => {
+        const key = [...KEY, 'calendar', year]
+        void qc.cancelQueries({ queryKey: key })
+        qc.setQueryData<CalendarDay[]>(key, (days) =>
+          days?.map((d) => (d.date === date ? { ...d, presence } : d)),
+        )
+      },
+      onSuccess: (day, { year }) => {
+        // D'autres clics en attente : leur affichage est plus récent que cette réponse.
+        if (qc.isMutating({ mutationKey: DAY_MUTATION }) > 1) return
+        qc.setQueryData<CalendarDay[]>([...KEY, 'calendar', year], (days) =>
+          days?.map((d) => (d.date === day.date ? day : d)),
+        )
+        void qc.invalidateQueries({ queryKey: [...KEY, 'summary'] })
+        void qc.invalidateQueries({ queryKey: [...KEY, 'cra'] })
+      },
+      // Échec : le calendrier est rechargé tel qu'enregistré.
+      onError: (error, { year }) => {
+        notifications.show({ color: 'red', message: error.message })
+        void qc.invalidateQueries({ queryKey: [...KEY, 'calendar', year] })
+      },
+    }),
+    setParameter: useMutation({
+      mutationFn: ({ key, year, value }: { key: ParameterKey; year: number; value: unknown }) =>
+        api.put(`/finance/parameters/${key}/${year}`, { value }),
+      onSuccess,
+    }),
+    removeParameter: useMutation({
+      mutationFn: ({ key, year }: { key: ParameterKey; year: number }) =>
+        api.delete(`/finance/parameters/${key}/${year}`),
+      onSuccess,
+    }),
+    setHousehold: useMutation({
+      mutationFn: ({ year, ...body }: Household) => api.put(`/finance/households/${year}`, body),
+      onSuccess,
+    }),
+    removeHousehold: useMutation({
+      mutationFn: (year: number) => api.delete(`/finance/households/${year}`),
+      onSuccess,
+    }),
+  }
+}

@@ -15,6 +15,7 @@ import {
   followUpSettingsSelect,
 } from '../common/follow-up.js';
 import { openStageFilter, stageRef } from '../common/stages.js';
+import { FinanceService } from '../finance/finance.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 /** Horizon des actions « à venir ». */
@@ -24,9 +25,18 @@ type Alert = {
   type: NotificationType;
   message: string;
   dedupeKey: string;
-  opportunityId: number;
+  userId: number;
+  /** null : alerte des finances. */
+  opportunityId: number | null;
   actionId: number | null;
 };
+
+/** Alertes dont le message évolue d'un jour à l'autre (durées, montants). */
+const EVOLVING: NotificationType[] = [
+  NotificationType.STALE_OPPORTUNITY,
+  NotificationType.CAF_CEILING_NEAR,
+  NotificationType.CAF_CEILING_EXCEEDED,
+];
 
 const companyRef = { select: { id: true, name: true } } as const;
 
@@ -34,7 +44,10 @@ const companyRef = { select: { id: true, name: true } } as const;
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly finance: FinanceService,
+  ) {}
 
   /**
    * Calcule les alertes du jour à partir des actions et du journal.
@@ -60,7 +73,13 @@ export class NotificationsService {
           dueDate: { not: null, lte: horizon },
           opportunity: active,
         },
-        select: { id: true, label: true, dueDate: true, opportunityId: true },
+        select: {
+          id: true,
+          label: true,
+          dueDate: true,
+          opportunityId: true,
+          opportunity: { select: { userId: true } },
+        },
       }),
       this.prisma.opportunity.findMany({
         where: {
@@ -74,6 +93,7 @@ export class NotificationsService {
         },
         select: {
           id: true,
+          userId: true,
           ...followUpFields,
           // Délai de relance propre à chaque utilisateur.
           user: { select: followUpSettingsSelect },
@@ -98,6 +118,7 @@ export class NotificationsService {
         type,
         message: a.label,
         dedupeKey: `${type}:${a.id}:${formatDay(due)}`,
+        userId: a.opportunity.userId,
         opportunityId: a.opportunityId,
         actionId: a.id,
       };
@@ -125,6 +146,7 @@ export class NotificationsService {
               ? `Sans réponse au ${frenchDay(f.date!)}, fin du délai annoncé : à clôturer ?`
               : `Aucune réponse depuis le ${frenchDay(f.date!)} malgré les relances : à clôturer ?`,
           dedupeKey: `NO_RESPONSE:${o.id}:${f.reason}:${formatDay(f.date!)}`,
+          userId: o.userId,
           opportunityId: o.id,
           actionId: null,
         });
@@ -137,6 +159,7 @@ export class NotificationsService {
           type: NotificationType.STALE_OPPORTUNITY,
           message: `Relance prévue le ${frenchDay(f.date!)}`,
           dedupeKey: `STALE_OPPORTUNITY:${o.id}:prevue:${formatDay(f.date!)}`,
+          userId: o.userId,
           opportunityId: o.id,
           actionId: null,
         });
@@ -147,9 +170,26 @@ export class NotificationsService {
         type: NotificationType.STALE_OPPORTUNITY,
         message: `Aucun échange depuis ${days} jours`,
         dedupeKey: `STALE_OPPORTUNITY:${o.id}:${formatDay(last!)}`,
+        userId: o.userId,
         opportunityId: o.id,
         actionId: null,
       });
+    }
+
+    // Finances : valeurs annuelles à saisir, plafond CAF.
+    const users =
+      userId === undefined
+        ? (
+            await this.prisma.user.findMany({
+              where: { financeParameters: { some: {} } },
+              select: { id: true },
+            })
+          ).map((u) => u.id)
+        : [userId];
+    for (const id of users) {
+      for (const a of await this.finance.alerts(id, now)) {
+        alerts.push({ ...a, userId: id, opportunityId: null, actionId: null });
+      }
     }
     return alerts;
   }
@@ -163,14 +203,12 @@ export class NotificationsService {
     const alerts = await this.compute(userId, now);
     const keys = alerts.map((a) => a.dedupeKey);
     // Les messages évoluent (« depuis 15 jours » → « 16 jours »), d'où l'update.
-    const stale = alerts.filter(
-      (a) => a.type === NotificationType.STALE_OPPORTUNITY,
-    );
+    const stale = alerts.filter((a) => EVOLVING.includes(a.type));
     await this.prisma.$transaction([
       this.prisma.notification.deleteMany({
         where: {
           dedupeKey: { notIn: keys },
-          ...(userId === undefined ? {} : { opportunity: { userId } }),
+          ...(userId === undefined ? {} : { userId }),
         },
       }),
       this.prisma.notification.createMany({
@@ -199,7 +237,7 @@ export class NotificationsService {
   async list(userId: number) {
     await this.refresh(userId);
     const items = await this.prisma.notification.findMany({
-      where: { opportunity: { userId } },
+      where: { userId },
       include: {
         opportunity: {
           select: {
@@ -217,10 +255,13 @@ export class NotificationsService {
     // Non lues d'abord, puis par urgence : retard, aujourd'hui, à relancer, à venir.
     const rank: Record<NotificationType, number> = {
       ACTION_OVERDUE: 0,
-      ACTION_DUE_TODAY: 1,
-      STALE_OPPORTUNITY: 2,
-      NO_RESPONSE: 3,
-      ACTION_UPCOMING: 4,
+      CAF_CEILING_EXCEEDED: 1,
+      ACTION_DUE_TODAY: 2,
+      STALE_OPPORTUNITY: 3,
+      NO_RESPONSE: 4,
+      CAF_CEILING_NEAR: 5,
+      ACTION_UPCOMING: 6,
+      FINANCE_PARAMETER_MISSING: 7,
     };
     const due = (n: (typeof items)[number]) =>
       n.action?.dueDate?.getTime() ?? 0;
@@ -250,7 +291,7 @@ export class NotificationsService {
 
   async markRead(userId: number, id: number, read: boolean) {
     const { count } = await this.prisma.notification.updateMany({
-      where: { id, opportunity: { userId } },
+      where: { id, userId },
       data: { readAt: read ? new Date() : null },
     });
     if (!count) throw new NotFoundException(`Notification ${id} introuvable`);
@@ -258,7 +299,7 @@ export class NotificationsService {
 
   async markAllRead(userId: number) {
     await this.prisma.notification.updateMany({
-      where: { readAt: null, opportunity: { userId } },
+      where: { readAt: null, userId },
       data: { readAt: new Date() },
     });
   }

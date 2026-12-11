@@ -17,6 +17,8 @@ import {
 } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import {
+  IconAdjustments,
+  IconAlertOctagon,
   IconAlertTriangle,
   IconBell,
   IconCalendarDue,
@@ -26,6 +28,7 @@ import {
   IconHourglassOff,
   IconMail,
   IconMailOpened,
+  IconScale,
   type Icon,
 } from '@tabler/icons-react'
 import { useNavigate } from 'react-router'
@@ -43,6 +46,15 @@ const TYPE_INFO: Record<NotificationType, { icon: Icon; color: string; label: st
   ACTION_UPCOMING: { icon: IconCalendarEvent, color: 'yellow', label: 'À venir' },
   STALE_OPPORTUNITY: { icon: IconClockPause, color: 'gray', label: 'À relancer' },
   NO_RESPONSE: { icon: IconHourglassOff, color: 'orange', label: 'Sans réponse' },
+  FINANCE_PARAMETER_MISSING: { icon: IconAdjustments, color: 'blue', label: 'À mettre à jour' },
+  CAF_CEILING_NEAR: { icon: IconScale, color: 'orange', label: 'Plafond CAF' },
+  CAF_CEILING_EXCEEDED: { icon: IconAlertOctagon, color: 'red', label: 'Plafond CAF dépassé' },
+}
+
+/** Page ouverte par une notification : la piste, ou les finances. */
+function target(n: AppNotification) {
+  if (n.opportunity) return `/pistes/${n.opportunity.id}`
+  return n.type === 'FINANCE_PARAMETER_MISSING' ? '/finances/parametres' : '/finances'
 }
 
 function when(n: AppNotification): string {
@@ -54,7 +66,7 @@ function when(n: AppNotification): string {
 function NotificationItem({ n, onOpen }: { n: AppNotification; onOpen: () => void }) {
   const { markRead, completeAction } = useNotificationMutations()
   const { icon: TypeIcon, color } = TYPE_INFO[n.type]
-  const subtitle = opportunitySubtitle(n.opportunity)
+  const subtitle = n.opportunity && opportunitySubtitle(n.opportunity)
 
   return (
     <Group
@@ -70,7 +82,7 @@ function NotificationItem({ n, onOpen }: { n: AppNotification; onOpen: () => voi
       </ThemeIcon>
       <UnstyledButton onClick={onOpen} style={{ flex: 1, minWidth: 0 }}>
         <Text size="sm" fw={n.read ? 400 : 600} truncate>
-          {opportunityName(n.opportunity)}
+          {n.opportunity ? opportunityName(n.opportunity) : 'Finances'}
         </Text>
         {subtitle && (
           <Text size="xs" c="dimmed" truncate>
@@ -123,7 +135,7 @@ export function NotificationBell() {
   const open = (n: AppNotification) => {
     if (!n.read) markRead.mutate({ id: n.id, read: true })
     close()
-    void navigate(`/pistes/${n.opportunity.id}`)
+    void navigate(target(n))
   }
 
   return (

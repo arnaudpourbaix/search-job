@@ -32,9 +32,9 @@ export function LoginPage() {
         <Stack align="center" gap="lg">
           <IconBriefcase size={40} stroke={1.5} color="var(--mantine-primary-color-filled)" />
           <Stack gap={4} align="center">
-            <Title order={2}>Job Search</Title>
+            <Title order={2}>Freelance Pilot</Title>
             <Text c="dimmed" ta="center" size="sm">
-              Suivi de recherche d'emploi : pistes, échanges, entretiens et contacts.
+              Recherche de missions et suivi financier de l'activité freelance.
             </Text>
           </Stack>
           {error && (
