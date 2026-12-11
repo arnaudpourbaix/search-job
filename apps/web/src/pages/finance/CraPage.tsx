@@ -18,6 +18,7 @@ import { IconArrowLeft, IconPrinter } from '@tabler/icons-react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { formatDay, today } from '../../format.ts'
 import { MONTHS, decimal, euros, useCra } from '../../finance.ts'
+import { useYear } from './useYear.ts'
 import './print.css'
 
 const WEEKDAYS = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi']
@@ -36,6 +37,7 @@ export function CraPage() {
     : today().slice(0, 7)
   const { data: cra, isPending, isError, error } = useCra(missionId, month)
   const [y, m] = month.split('-').map(Number)
+  const [, setYear] = useYear()
 
   return (
     <Stack>
@@ -142,7 +144,12 @@ export function CraPage() {
       )}
       <Text size="xs" c="dimmed" className="no-print">
         Les jours se saisissent dans le{' '}
-        <Anchor component={Link} to={`/finances/calendrier?annee=${y}#mois-${m}`} size="xs">
+        <Anchor
+          component={Link}
+          to={`/finances/calendrier#mois-${m}`}
+          onClick={() => setYear(y)}
+          size="xs"
+        >
           calendrier
         </Anchor>
         . Pour un PDF, choisis « Enregistrer au format PDF » comme imprimante.

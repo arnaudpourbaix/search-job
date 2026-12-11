@@ -6,6 +6,7 @@ import {
   Group,
   NavLink,
   SegmentedControl,
+  Text,
   Title,
 } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
@@ -30,6 +31,8 @@ import { useCaptureCounts } from '../captures.ts'
 import { CampaignSelect } from '../components/CampaignSelect.tsx'
 import { NotificationBell } from '../components/NotificationBell.tsx'
 import { UserMenu } from '../components/UserMenu.tsx'
+import { YearSelect } from '../pages/finance/YearSelect.tsx'
+import { useYear } from '../pages/finance/useYear.ts'
 
 type DomainLink = { to: string; label: string; icon: Icon }
 
@@ -75,6 +78,7 @@ export function AppLayout() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const domain = domainOf(pathname)
+  const [year, setYear] = useYear()
 
   return (
     <AppShell
@@ -127,6 +131,15 @@ export function AppLayout() {
           }}
           data={DOMAINS.map((d) => ({ value: d.key, label: d.label }))}
         />
+        {/* Année des finances : vaut pour toutes leurs pages, gardée d'une session à l'autre. */}
+        {domain.key === 'finances' && (
+          <Group justify="space-between" wrap="nowrap" px="sm" pb="xs" mb="xs" style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>
+            <Text size="sm" c="dimmed">
+              Année
+            </Text>
+            <YearSelect year={year} onChange={setYear} />
+          </Group>
+        )}
         {domain.links.map(({ to, label, icon: LinkIcon }) => (
           <NavLink
             key={to}

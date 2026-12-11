@@ -24,7 +24,6 @@ import {
   useMissions,
   type CalendarDay,
 } from '../../finance.ts'
-import { YearSelect } from './YearSelect.tsx'
 import { useYear } from './useYear.ts'
 
 const WEEKDAYS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.']
@@ -41,7 +40,7 @@ function background(d: CalendarDay) {
 const label = (p: number) => (p === 1 ? '1' : p === 0.5 ? '½' : '')
 
 export function FinanceCalendarPage() {
-  const [year, setYear] = useYear()
+  const [year] = useYear()
   const { data: days, isPending, isError, error } = useCalendar(year)
   const missions = useMissions().data ?? []
   const { setDay } = useFinanceMutations()
@@ -63,16 +62,12 @@ export function FinanceCalendarPage() {
   return (
     <Stack>
       <Group justify="space-between">
-        <Title order={2}>Calendrier</Title>
-        <Group gap="md">
-          {days && (
-            <Text size="sm">
-              <b>{decimal(total(days))}</b> jours travaillés · <b>{decimal(leave)}</b> jours de
-              congé
-            </Text>
-          )}
-          <YearSelect year={year} onChange={setYear} />
-        </Group>
+        <Title order={2}>Calendrier {year}</Title>
+        {days && (
+          <Text size="sm">
+            <b>{decimal(total(days))}</b> jours travaillés · <b>{decimal(leave)}</b> jours de congé
+          </Text>
+        )}
       </Group>
       <Text size="sm" c="dimmed">
         Les jours ouvrés des{' '}

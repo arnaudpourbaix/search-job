@@ -26,7 +26,6 @@ import {
   type CafStatus,
   type FinanceSummary,
 } from '../../finance.ts'
-import { YearSelect } from './YearSelect.tsx'
 import { useYear } from './useYear.ts'
 
 const STATUS: Record<CafStatus, { color: string; label: string }> = {
@@ -251,7 +250,7 @@ function MonthsCard({ s }: { s: FinanceSummary }) {
               <Table.Td>
                 <Anchor
                   component={Link}
-                  to={`/finances/calendrier?annee=${s.year}#mois-${m.month}`}
+                  to={`/finances/calendrier#mois-${m.month}`}
                   size="sm"
                   c="inherit"
                 >
@@ -269,15 +268,12 @@ function MonthsCard({ s }: { s: FinanceSummary }) {
 }
 
 export function FinanceSummaryPage() {
-  const [year, setYear] = useYear()
+  const [year] = useYear()
   const { data, isPending, isError, error } = useFinanceSummary(year)
 
   return (
     <Stack>
-      <Group justify="space-between">
-        <Title order={2}>Finances</Title>
-        <YearSelect year={year} onChange={setYear} />
-      </Group>
+      <Title order={2}>Finances {year}</Title>
       {isPending ? (
         <Center p="xl">
           <Loader />
@@ -293,7 +289,7 @@ export function FinanceSummaryPage() {
           </SimpleGrid>
           <Text size="xs" c="dimmed">
             Jours prévus : jours ouvrés des missions, hors congés saisis dans le{' '}
-            <Anchor component={Link} to={`/finances/calendrier?annee=${year}`} size="xs">
+            <Anchor component={Link} to="/finances/calendrier" size="xs">
               calendrier
             </Anchor>
             . Toute la marge est versée en rémunération (EURL à l’IS, ni IS ni dividendes).
