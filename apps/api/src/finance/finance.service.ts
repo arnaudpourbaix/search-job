@@ -209,8 +209,11 @@ export class FinanceService {
       const mission = missions.find(
         (m) => m.startDate <= date && (!m.endDate || m.endDate >= date),
       );
-      const s = byDate.get(day);
-      const standard = mission && !weekend && !holiday ? 1 : 0;
+      // Week-ends et fériés ne se travaillent pas (le lundi de Pentecôte n'est pas férié ici) :
+      // une ancienne saisie sur ces jours est ignorée.
+      const off = weekend || !!holiday;
+      const s = off ? undefined : byDate.get(day);
+      const standard = mission && !off ? 1 : 0;
       const presence = s ? s.presence : standard;
       days.push({
         date: day,
@@ -241,6 +244,12 @@ export class FinanceService {
   async setDay(userId: number, day: string, input: { presence: number | null }) {
     const date = parseDay(day);
     const [d] = await this.days(userId, date, date);
+    if (input.presence && (d.weekend || d.holiday))
+      throw new BadRequestException(
+        d.holiday
+          ? `${d.holiday} : jour férié, pas de jour travaillé.`
+          : 'Week-end : pas de jour travaillé.',
+      );
     if (input.presence && !d.missionId)
       throw new BadRequestException(
         'Aucune mission ce jour-là : ajoute ou prolonge une mission.',

@@ -29,12 +29,15 @@ export type CalendarDay = {
  * Présence suivante au clic. Jour ouvré : travaillé → congé → demi-journée → travaillé.
  * Week-end ou férié (non travaillé par défaut) : 0 → travaillé → demi-journée → 0.
  */
-export function nextPresence(d: Pick<CalendarDay, 'presence' | 'weekend' | 'holiday'>) {
-  const off = d.weekend || !!d.holiday
-  if (d.presence === 1) return off ? 0.5 : 0
-  if (d.presence === 0.5) return off ? 0 : 1
-  return off ? 1 : 0.5
+export function nextPresence(d: Pick<CalendarDay, 'presence'>) {
+  if (d.presence === 1) return 0
+  if (d.presence === 0.5) return 1
+  return 0.5
 }
+
+/** Jour cliquable : jour ouvré d'une mission (ni week-end ni férié ; le lundi de Pentecôte l'est). */
+export const isWorkable = (d: Pick<CalendarDay, 'missionId' | 'weekend' | 'holiday'>) =>
+  !!d.missionId && !d.weekend && !d.holiday
 
 export type Household = {
   year: number

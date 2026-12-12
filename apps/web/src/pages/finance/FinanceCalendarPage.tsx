@@ -18,6 +18,7 @@ import { formatDay } from '../../format.ts'
 import {
   MONTHS,
   decimal,
+  isWorkable,
   nextPresence,
   useCalendar,
   useFinanceMutations,
@@ -75,8 +76,8 @@ export function FinanceCalendarPage() {
           missions
         </Anchor>{' '}
         comptent comme travaillés. Chaque clic sur un jour de mission le fait passer de travaillé à
-        congé, puis à demi-journée, puis de nouveau à travaillé (un férié ou un week-end aussi, pour
-        un jour exceptionnellement travaillé).
+        congé, puis à demi-journée, puis de nouveau à travaillé. Week-ends et fériés ne se
+        travaillent pas ; le lundi de Pentecôte est un jour ouvré.
       </Text>
       {!missions.length && (
         <Alert color="blue">
@@ -128,7 +129,7 @@ export function FinanceCalendarPage() {
                     const tip = [
                       `${weekday} ${formatDay(d.date)}`,
                       d.holiday,
-                      d.missionId ? null : 'Hors mission',
+                      d.weekend || d.holiday ? null : d.missionId ? null : 'Hors mission',
                       d.saved ? 'Saisi à la main' : null,
                     ]
                       .filter(Boolean)
@@ -138,18 +139,18 @@ export function FinanceCalendarPage() {
                         <Tooltip label={tip} openDelay={300}>
                           <UnstyledButton
                             onClick={() => cycle(d)}
-                            disabled={!d.missionId}
+                            disabled={!isWorkable(d)}
                             w="100%"
                             h={28}
                             aria-label={tip}
                             style={{
                               textAlign: 'center',
-                              cursor: d.missionId ? 'pointer' : 'default',
+                              cursor: isWorkable(d) ? 'pointer' : 'default',
                               userSelect: 'none',
                             }}
                           >
                             <Text size="xs" fw={d.saved ? 700 : undefined}>
-                              {d.holiday && !d.presence ? 'F' : label(d.presence)}
+                              {d.holiday ? 'F' : label(d.presence)}
                             </Text>
                           </UnstyledButton>
                         </Tooltip>

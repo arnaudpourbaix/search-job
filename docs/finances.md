@@ -23,10 +23,11 @@ mission commence par défaut aujourd'hui, ou le 1er janvier pour une autre anné
 ## Calendrier
 
 Un jour ouvré (ni week-end ni férié) compris dans une mission compte **par défaut** comme une
-journée travaillée. On ne saisit donc que les exceptions, d'un **clic par jour** :
+journée travaillée. On ne saisit donc que les exceptions, d'un **clic par jour** : travaillé
+(1) → **congé** (0) → **demi-journée** (½) → travaillé.
 
-- jour ouvré : travaillé (1) → **congé** (0) → **demi-journée** (½) → travaillé ;
-- week-end ou férié : non travaillé → travaillé (1) → demi-journée (½) → non travaillé.
+Les **week-ends et fériés** ne se travaillent pas : ils ne sont pas cliquables, et l'API refuse
+d'y enregistrer une présence (une ancienne saisie sur ces jours est ignorée).
 
 Chaque clic s'affiche tout de suite et s'enregistre dans l'ordre. Revenir à la valeur par
 défaut efface la saisie ; un jour saisi à la main est en gras. Un jour hors mission n'est pas

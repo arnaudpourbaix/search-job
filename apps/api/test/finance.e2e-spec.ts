@@ -168,22 +168,24 @@ describe('Finances (e2e)', () => {
     expect((await summary(2030)).revenue.total).toBe(2_000);
   });
 
-  it('enregistre les exceptions : demi-journée, congé, férié travaillé, retour au défaut', async () => {
+  it('enregistre les exceptions : demi-journée, congé, retour au défaut ; ni week-end ni férié', async () => {
     const put = (date: string, body: object, status = 200) =>
       http().put(`/finance/days/${date}`).send(body).expect(status);
 
     expect(((await put('2030-05-06', { presence: 0.5 })).body as Day).saved).toBe(true);
     await put('2030-05-07', { presence: 0 });
-    await put('2030-05-08', { presence: 1 });
+    // Férié et week-end : pas de jour travaillé.
+    await put('2030-05-08', { presence: 1 }, 400);
+    await put('2030-05-11', { presence: 0.5 }, 400);
     // Hors mission : pas de jour travaillé.
     await put('2030-06-03', { presence: 1 }, 400);
     await put('2030-05-09', { presence: 0.3 }, 400);
-    expect((await summary(2030)).revenue.total).toBe(1_750);
+    expect((await summary(2030)).revenue.total).toBe(1_250);
 
     // Retour à la règle par défaut : la saisie disparaît.
     const reset = (await put('2030-05-07', { presence: null })).body as Day;
     expect(reset).toMatchObject({ presence: 1, saved: false });
-    expect((await summary(2030)).revenue.total).toBe(2_250);
+    expect((await summary(2030)).revenue.total).toBe(1_750);
   });
 
   it('produit le CRA du mois de la mission', async () => {
@@ -200,17 +202,11 @@ describe('Finances (e2e)', () => {
     expect(cra.days.map((d) => d.date)).toEqual([
       '2030-05-06',
       '2030-05-07',
-      '2030-05-08',
       '2030-05-09',
       '2030-05-10',
     ]);
-    expect(cra.days[2]).toMatchObject({
-      date: '2030-05-08',
-      presence: 1,
-      holiday: 'Victoire 1945',
-    });
-    expect(cra.total).toBe(4.5);
-    expect(cra.amount).toBe(2_250);
+    expect(cra.total).toBe(3.5);
+    expect(cra.amount).toBe(1_750);
     expect(cra.mission.company.name).toBe('Client Finances');
     await http().get(`/finance/cra?missionId=${id}&month=2030-13`).expect(400);
   });
@@ -224,7 +220,7 @@ describe('Finances (e2e)', () => {
     expect(s.margin).toBeCloseTo(s.revenue.total - 13_703, 2);
     expect(s.remuneration).toBeCloseTo(s.margin / 1.46, 1);
     expect(s.contributions).toBeCloseTo(s.margin - s.remuneration, 1);
-    expect(s.revenue.months[4].days).toBe(20.5);
+    expect(s.revenue.months[4].days).toBe(19.5);
 
     // 4 enfants : premier plafond = 70 074 + 2 × 5 839.
     if (!s.caf.available) throw new Error(s.caf.reason);
