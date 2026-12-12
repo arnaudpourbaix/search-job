@@ -27,15 +27,25 @@ import { Link } from 'react-router'
 import { CompanySelect } from '../../components/CompanySelect.tsx'
 import { formatDay, today } from '../../format.ts'
 import { euros, useFinanceMutations, useMissions, type Mission } from '../../finance.ts'
+import { useYear } from './useYear.ts'
 
-function MissionModal({ mission, onClose }: { mission?: Mission; onClose: () => void }) {
+function MissionModal({
+  mission,
+  year,
+  onClose,
+}: {
+  mission?: Mission
+  year: number
+  onClose: () => void
+}) {
   const mobile = useMediaQuery('(max-width: 48em)')
   const { createMission, updateMission } = useFinanceMutations()
   const form = useForm({
     initialValues: {
       companyId: mission?.company.id ?? null,
       tjm: mission?.tjm ?? ('' as number | ''),
-      startDate: mission?.startDate ?? today(),
+      // Nouvelle mission : aujourd'hui pour l'année en cours, sinon le 1er janvier de l'année choisie.
+      startDate: mission?.startDate ?? (today().startsWith(String(year)) ? today() : `${year}-01-01`),
       endDate: mission?.endDate ?? null,
       role: mission?.role ?? '',
       clientSigner: mission?.clientSigner ?? '',
@@ -96,7 +106,7 @@ function MissionModal({ mission, onClose }: { mission?: Mission; onClose: () => 
             />
             <DateInput
               label="Fin"
-              description="Vide : sans date de fin"
+              placeholder="Sans date de fin"
               valueFormat="DD/MM/YYYY"
               locale="fr"
               clearable
@@ -131,16 +141,21 @@ export function MissionsPage() {
   const { data: missions, isPending, isError, error } = useMissions()
   const { removeMission } = useFinanceMutations()
   const [editing, setEditing] = useState<Mission | 'new' | null>(null)
+  const [year] = useYear()
   const day = today()
   const month = day.slice(0, 7)
+  // Missions qui couvrent au moins un jour de l'année choisie.
+  const shown = (missions ?? []).filter(
+    (m) => m.startDate <= `${year}-12-31` && (!m.endDate || m.endDate >= `${year}-01-01`),
+  )
 
   const confirmRemove = (m: Mission) =>
     modals.openConfirmModal({
       title: 'Supprimer la mission ?',
       children: (
         <Text size="sm">
-          Ses jours ne compteront plus dans le chiffre d’affaires. Les congés et remarques saisis
-          restent dans le calendrier.
+          Ses jours ne compteront plus dans le chiffre d’affaires. Les congés saisis restent dans le
+          calendrier.
         </Text>
       ),
       labels: { confirm: 'Supprimer', cancel: 'Annuler' },
@@ -151,7 +166,7 @@ export function MissionsPage() {
   return (
     <Stack>
       <Group justify="space-between">
-        <Title order={2}>Missions</Title>
+        <Title order={2}>Missions {year}</Title>
         <Button leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')}>
           Nouvelle mission
         </Button>
@@ -162,14 +177,15 @@ export function MissionsPage() {
         </Center>
       ) : isError ? (
         <Alert color="red">{error.message}</Alert>
-      ) : !missions.length ? (
+      ) : !shown.length ? (
         <Text c="dimmed">
-          Aucune mission. Une mission donne le TJM des jours travaillés et l’en-tête du compte
+          Aucune mission en {year}
+          {missions.length > 0 && ' (les autres années se choisissent dans le menu)'}. Une mission donne le TJM des jours travaillés et l’en-tête du compte
           rendu d’activité.
         </Text>
       ) : (
         <Stack gap="sm">
-          {missions.map((m) => {
+          {shown.map((m) => {
             const current = m.startDate <= day && (!m.endDate || m.endDate >= day)
             // CRA du mois en cours pendant la mission, sinon de son dernier mois.
             const craMonth = current ? month : (m.endDate ?? m.startDate).slice(0, 7)
@@ -238,6 +254,7 @@ export function MissionsPage() {
       {editing && (
         <MissionModal
           mission={editing === 'new' ? undefined : editing}
+          year={year}
           onClose={() => setEditing(null)}
         />
       )}

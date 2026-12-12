@@ -7,7 +7,7 @@ face au **plafond de ressources CAF**, pour toucher les allocations familiales a
 Menu **Finances** : Synthèse, Calendrier, Missions, Paramètres. Les données sont propres à
 chaque utilisateur.
 
-L'**année** se choisit en haut du menu de gauche et vaut pour la synthèse, le calendrier et les paramètres. Elle
+L'**année** se choisit en haut du menu de gauche et vaut pour la synthèse, le calendrier, les missions et les paramètres. Elle
 est gardée dans le navigateur d'une session à l'autre ; ouvrir le calendrier depuis un CRA passe
 à l'année de ce CRA.
 
@@ -16,6 +16,9 @@ est gardée dans le navigateur d'une session à l'autre ; ouvrir le calendrier d
 Une mission relie un **client** (une entreprise du carnet) à un **TJM**, une date de début et,
 si elle est connue, une date de fin. Le poste et le signataire chez le client sont repris sur le
 CRA. Une entreprise cliente d'une mission ne peut pas être supprimée.
+
+La page liste les missions qui couvrent au moins un jour de l'année choisie ; une nouvelle
+mission commence par défaut aujourd'hui, ou le 1er janvier pour une autre année.
 
 ## Calendrier
 

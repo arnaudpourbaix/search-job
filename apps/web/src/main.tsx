@@ -7,6 +7,8 @@ import { DatesProvider } from '@mantine/dates'
 import { ModalsProvider } from '@mantine/modals'
 import { Notifications } from '@mantine/notifications'
 import { QueryClientProvider } from '@tanstack/react-query'
+import dayjs from 'dayjs'
+import customParseFormat from 'dayjs/plugin/customParseFormat'
 import 'dayjs/locale/fr'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -17,6 +19,9 @@ import { signedOut } from './auth.ts'
 import { EnvironmentBadge } from './components/EnvironmentBadge.tsx'
 import { queryClient } from './queries.ts'
 import { theme } from './theme.ts'
+
+// Dates tapées au clavier : lues selon le format affiché (31/12/2025), pas à l'américaine.
+dayjs.extend(customParseFormat)
 
 setUnauthorizedHandler(signedOut)
 
