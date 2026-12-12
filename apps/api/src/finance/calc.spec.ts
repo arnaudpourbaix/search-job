@@ -4,6 +4,7 @@ import {
   cafResources,
   cafTradeoff,
   corporateTax,
+  compareStrategies,
   optimize,
   projectYear,
   taxBreaks,
@@ -307,5 +308,46 @@ describe('optimisation', () => {
     const o = optimize({ ...p, perCeiling: null, caf: null }, none, { per: true, caf: true, reserveMonths: 0 });
     expect(o.steps.map((x) => x.key)).toEqual(['PER_NO_CEILING', 'CAF_UNKNOWN']);
     expect(o.levers).toEqual(none);
+  });
+
+  it('verse juste le revenu nécessaire et laisse le reste dans l’EURL', () => {
+    const free = projectYear(p, none).monthly;
+    const o = optimize(p, none, { per: false, caf: false, reserveMonths: 0, needMonthly: 4_000 });
+    expect(free).toBeGreaterThan(4_000);
+    expect(o.steps[0].key).toBe('NEED');
+    expect(o.projection.monthly).toBeGreaterThanOrEqual(4_000);
+    expect(o.projection.monthly).toBeLessThan(4_001);
+    expect(o.projection.treasury).toBeGreaterThan(0);
+  });
+
+  it('signale un revenu nécessaire hors d’atteinte et les objectifs qu’il limite', () => {
+    const o = optimize(p, none, { per: false, caf: true, reserveMonths: 0, needMonthly: 50_000 });
+    expect(o.steps.map((x) => x.key)).toEqual(['CAF', 'NEED_SHORT', 'NEED_LIMITS']);
+    expect(o.levers.retainedProfit).toBe(0);
+  });
+
+  it('compte les allocations perçues dans le disponible', () => {
+    expect(projectYear({ ...p, received: 1_200 }, none).monthly).toBeCloseTo(
+      projectYear(p, none).monthly + 100,
+      6,
+    );
+  });
+
+  it('compare les stratégies sur leur valeur finale et trouve le meilleur dosage', () => {
+    const c = compareStrategies(p, none, { per: false, caf: true, reserveMonths: 3, needMonthly: 0 });
+    const keys = c.strategies.map((x) => x.key);
+    expect(keys).toEqual(['ALL_PAID', 'CAF', 'RESERVE', 'BEST']);
+    expect(c.strategies[0].levers.retainedProfit).toBe(0);
+    const best = c.strategies.find((x) => x.key === 'BEST')!;
+    for (const x of c.strategies) expect(best.value.total).toBeGreaterThanOrEqual(x.value.total - 1);
+    // Trésorerie reprise plus tard : cotisations puis impôt au taux de la reprise.
+    const reserve = c.strategies.find((x) => x.key === 'RESERVE')!;
+    expect(reserve.value.treasury).toBeCloseTo((reserve.projection.treasury / 1.46) * 0.89, 6);
+  });
+
+  it('garde le revenu nécessaire dans le meilleur dosage', () => {
+    const c = compareStrategies(p, none, { per: false, caf: false, reserveMonths: 0, needMonthly: 4_000, payoutRate: 0 });
+    const best = c.strategies.find((x) => x.key === 'BEST')!;
+    expect(best.projection.monthly).toBeGreaterThanOrEqual(4_000);
   });
 });

@@ -4,11 +4,13 @@ import {
   Button,
   Card,
   Center,
+  Badge,
   Checkbox,
   Group,
   List,
   Loader,
   NumberInput,
+  SegmentedControl,
   SimpleGrid,
   Stack,
   Table,
@@ -31,6 +33,7 @@ import {
   type Levers,
   type OptimizationStep,
   type Projection,
+  type StrategyKey,
 } from '../../finance.ts'
 import { useYear } from './useYear.ts'
 
@@ -146,10 +149,70 @@ function stepText(s: OptimizationStep, allowanceYear: number): ReactNode {
       return `Réserve : la marge de l’année ne suffit pas pour ${euros(s.target)} de trésorerie.`
     case 'NOT_EURL':
       return 'Bénéfice laissé dans la société : sans objet en entreprise individuelle.'
+    case 'NEED':
+      return (
+        <>
+          Te verser juste de quoi garder <b>{euros(s.monthly)}</b> par mois pour le foyer : le reste,{' '}
+          <b>{euros(s.retained)}</b>, reste dans l’EURL (trésorerie de {euros(s.treasury)} après
+          IS).
+        </>
+      )
+    case 'NEED_LIMITS':
+      return (
+        <>
+          Le revenu nécessaire passe en premier : {euros(s.retained)} laissés dans l’EURL au lieu
+          des {euros(s.wanted)} visés par les autres objectifs.
+        </>
+      )
+    case 'NEED_SHORT':
+      return (
+        <>
+          Même en versant toute la marge, il manque <b>{euros(s.missing)}</b> par mois pour
+          atteindre {euros(s.monthly)}.
+        </>
+      )
   }
 }
 
-const DEFAULT_GOALS: Goals = { per: true, caf: true, reserveMonths: 0 }
+/** Objectifs gardés dans le navigateur ; le revenu nécessaire reste saisi même décoché. */
+type StoredGoals = Omit<Goals, 'needMonthly'> & { needOn: boolean; need: number }
+const DEFAULT_GOALS: StoredGoals = {
+  per: true,
+  caf: true,
+  reserveMonths: 0,
+  needOn: false,
+  need: 0,
+  payoutRate: 0.11,
+  retirementRate: 0.11,
+}
+
+const STRATEGY: Record<StrategyKey, (months: number) => string> = {
+  ALL_PAID: () => 'Tout te verser (surplus placé sur ton assurance vie)',
+  NEED: () => 'Te verser le nécessaire, le reste dans l’EURL',
+  CAF: () => 'Rester sous le plafond CAF',
+  RESERVE: (m) => `Réserve d’intercontrat de ${m} mois`,
+  BEST: () => 'Meilleur dosage',
+}
+
+const RATES = [
+  { value: '0', label: '0 %' },
+  { value: '0.11', label: '11 %' },
+  { value: '0.3', label: '30 %' },
+]
+
+function RateChoice({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+  return (
+    <Group gap="xs" justify="space-between" wrap="nowrap">
+      <Text size="sm">{label}</Text>
+      <SegmentedControl
+        size="xs"
+        data={RATES}
+        value={String(value)}
+        onChange={(v) => onChange(Number(v))}
+      />
+    </Group>
+  )
+}
 
 /** Objectifs cochés, puis proposition calculée à partir du foyer. */
 function GoalsCard({
@@ -163,23 +226,37 @@ function GoalsCard({
   current: Projection
   onTry: (levers: Levers) => void
 }) {
-  const [goals, setGoals] = useLocalStorage<Goals>({
+  const [stored, setGoals] = useLocalStorage<StoredGoals>({
     key: 'finances-goals',
     defaultValue: DEFAULT_GOALS,
     getInitialValueInEffect: false,
   })
+  const goals = { ...DEFAULT_GOALS, ...stored }
   const [asked, setAsked] = useState<Goals | null>(null)
   const opt = useOptimization(year, asked)
   const result = opt.data?.available ? opt.data : null
-  const proposal = result && asked && JSON.stringify(result.proposal?.goals) === JSON.stringify(asked) ? result.proposal : null
-  const set = (patch: Partial<Goals>) => setGoals({ ...goals, ...patch })
+  // La requête porte les objectifs demandés : sa réponse est la bonne proposition.
+  const proposal = result?.proposal ?? null
+  const set = (patch: Partial<StoredGoals>) => setGoals({ ...goals, ...patch })
   const reserve = goals.reserveMonths > 0
-  const none = !goals.per && !goals.caf && !reserve
+  const needed = goals.needOn && goals.need > 0
+  const request: Goals = {
+    per: goals.per,
+    caf: goals.caf,
+    reserveMonths: goals.reserveMonths,
+    needMonthly: needed ? goals.need : 0,
+    payoutRate: goals.payoutRate,
+    retirementRate: goals.retirementRate,
+  }
+  const comparison = result?.comparison ?? null
+  const bestTotal = comparison
+    ? Math.max(...comparison.strategies.map((x) => x.value.total))
+    : 0
   const deltas: { label: string; value: (p: Projection) => number; good: 'up' | 'down' }[] = [
     { label: `Impôt sur les revenus ${year}`, value: (p) => p.incomeTax, good: 'down' },
     ...(eurl ? [{ label: 'Impôt sur les sociétés', value: (p: Projection) => p.corporateTax, good: 'down' as const }] : []),
     { label: `Allocations ${year + 2} (par an)`, value: (p) => p.allowances ?? 0, good: 'up' },
-    { label: 'Disponible cette année', value: (p) => p.available, good: 'up' },
+    { label: 'Revenu net du foyer par mois', value: (p) => p.monthly, good: 'up' },
     { label: 'Mis de côté (PER, trésorerie)', value: (p) => p.per + p.treasury, good: 'up' },
     { label: 'Bilan', value: (p) => p.wealth + (p.allowances ?? 0), good: 'up' },
   ]
@@ -217,8 +294,46 @@ function GoalsCard({
           />
           <Text size="sm">mois</Text>
         </Group>
+        <Group gap="sm" align="center">
+          <Checkbox
+            label="Revenu nécessaire pour vivre :"
+            checked={goals.needOn}
+            disabled={!eurl}
+            onChange={(e) => set({ needOn: e.currentTarget.checked })}
+          />
+          <NumberInput
+            w={120}
+            size="xs"
+            value={goals.need || ''}
+            disabled={!goals.needOn || !eurl}
+            onChange={(v) => set({ need: Math.max(0, Math.round(num(v))) })}
+            min={0}
+            allowNegative={false}
+            allowDecimal={false}
+            thousandSeparator=" "
+            suffix=" €"
+          />
+          <Text size="sm">par mois pour le foyer</Text>
+        </Group>
+        <Text size="xs" c="dimmed" mt={-4}>
+          Revenu net du foyer après impôt, PER et dons, allocations perçues comprises
+          (actuellement {euros(current.monthly)}). Tout le reste est laissé dans l’EURL.
+        </Text>
+        <Text size="sm" fw={600} mt="xs">
+          Hypothèses pour comparer ce que chaque stratégie rapporte au final
+        </Text>
+        <RateChoice
+          label="Ta tranche d’impôt quand tu reprendras la trésorerie (intercontrat)"
+          value={goals.payoutRate}
+          onChange={(payoutRate) => set({ payoutRate })}
+        />
+        <RateChoice
+          label="Ta tranche d’impôt à la sortie du PER (retraite)"
+          value={goals.retirementRate}
+          onChange={(retirementRate) => set({ retirementRate })}
+        />
         <Group justify="flex-end">
-          <Button onClick={() => setAsked({ ...goals })} disabled={none} loading={opt.isFetching}>
+          <Button onClick={() => setAsked(request)} loading={opt.isFetching}>
             Optimiser
           </Button>
         </Group>
@@ -253,6 +368,74 @@ function GoalsCard({
               Reprendre dans le scénario
             </Button>
           </Group>
+        </>
+      )}
+      {comparison && eurl && (
+        <>
+          <Title order={5} mt="md">
+            Ce qui rapporte le plus au final
+          </Title>
+          <Table mt={4} fz="sm">
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>Stratégie</Table.Th>
+                <Table.Th ta="right">Laissé dans l’EURL</Table.Th>
+                <Table.Th ta="right">Par mois</Table.Th>
+                <Table.Th ta="right">Allocations {year + 2}</Table.Th>
+                <Table.Th ta="right">Valeur finale</Table.Th>
+                <Table.Th />
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {comparison.strategies.map((x) => {
+                const top = x.key === comparison.best
+                return (
+                  <Table.Tr key={x.key} bg={top ? 'var(--mantine-color-teal-light)' : undefined}>
+                    <Table.Td>
+                      {STRATEGY[x.key](request.reserveMonths)}
+                      {top && (
+                        <Badge ml={6} size="xs" color="teal">
+                          le plus rentable
+                        </Badge>
+                      )}
+                    </Table.Td>
+                    <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
+                      {euros(x.levers.retainedProfit)}
+                    </Table.Td>
+                    <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
+                      {euros(x.projection.monthly)}
+                    </Table.Td>
+                    <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
+                      {euros(x.value.allowances)}
+                    </Table.Td>
+                    <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
+                      <b>{euros(x.value.total)}</b>
+                      {!top && (
+                        <Text size="xs" c="red">
+                          − {euros(bestTotal - x.value.total)}
+                        </Text>
+                      )}
+                    </Table.Td>
+                    <Table.Td ta="right">
+                      <Button size="compact-xs" variant="subtle" onClick={() => onTry(x.levers)}>
+                        Reprendre
+                      </Button>
+                    </Table.Td>
+                  </Table.Tr>
+                )
+              })}
+            </Table.Tbody>
+          </Table>
+          <Text size="xs" c="dimmed" mt={4}>
+            Valeur finale : ce que le foyer garde une fois tout sorti. C’est la somme de :
+            le disponible de l’année (le surplus placé sur une assurance vie compte pour sa valeur),
+            les allocations {year + 2}, le PER après l’impôt de sortie
+            ({Math.round(comparison.rates.retirement * 100)} %), et la trésorerie de l’EURL reprise
+            plus tard en rémunération (cotisations, puis impôt à{' '}
+            {Math.round(comparison.rates.payout * 100)} %). Les rendements des placements ne sont
+            pas comptés. Les allocations de l’année de reprise ne sont pas comptées non plus : on
+            suppose ce jour-là des revenus bas.
+          </Text>
         </>
       )}
     </Card>
@@ -353,8 +536,18 @@ export function OptimizationPage() {
     { label: 'Dons et services payés', value: (p) => p.spending, good: null },
     {
       label: 'Disponible cette année',
-      hint: 'Revenus − impôt − PER − dons et services',
+      hint: 'Revenus + allocations perçues − impôt − PER − dons et services',
       value: (p) => p.available,
+      good: 'up',
+      strong: true,
+    },
+    {
+      label: 'Revenu net du foyer par mois',
+      hint:
+        b.received === null
+          ? 'Allocations perçues non calculables (foyer de N − 2 à saisir)'
+          : `Dont ${euros(b.received / 12)} d’allocations perçues`,
+      value: (p) => p.monthly,
       good: 'up',
       strong: true,
     },

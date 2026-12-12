@@ -14,6 +14,7 @@ import {
   cafTradeoff,
   cafResources,
   corporateTax,
+  compareStrategies,
   optimize,
   projectYear,
   type Goals,
@@ -777,6 +778,12 @@ export class FinanceService {
       this.household(userId, year),
       this.parameter(userId, 'CAF', year + 2, now),
     ]);
+    const received = await this.allowancesReceived(
+      userId,
+      year,
+      household?.cafChildren ?? null,
+      now,
+    );
     const selfEmployed = household?.selfEmployedIncome ?? null;
     const missing = [
       ...(household ? [] : ['HOUSEHOLD' as const]),
@@ -803,6 +810,7 @@ export class FinanceService {
           ? { full: cafP.value.monthly, ceilings: cafCeilings(cafP.value, children) }
           : null,
       perCeiling: household.perCeiling,
+      received: received.available ? received.annual : 0,
     };
     const currentLevers: Levers = {
       perSelf: household.perSelf,
@@ -829,6 +837,7 @@ export class FinanceService {
       cafResources: round2(r.cafResources),
       allowances: r.allowances === null ? null : round2(r.allowances),
       available: round2(r.available),
+      monthly: round2(r.monthly),
       wealth: round2(r.wealth),
     });
     return {
@@ -837,6 +846,8 @@ export class FinanceService {
       eurl: selfEmployed === null,
       revenue: round2(revenue),
       allowanceYear: year + 2,
+      /** Allocations perçues dans l'année (ressources de N − 2), comptées dans le disponible. */
+      received: received.available ? round2(received.annual) : null,
       ceilingsYear: cafP?.year ?? null,
       cafTier1: input.caf?.ceilings?.tier1 ?? null,
       perCeiling: household.perCeiling,
@@ -847,6 +858,26 @@ export class FinanceService {
       proposal: goals && (() => {
         const o = optimize(input, currentLevers, goals);
         return { goals, levers: o.levers, steps: o.steps, projection: round(o.projection) };
+      })(),
+      /** Stratégies comparées sur leur valeur finale, pour les objectifs cochés. */
+      comparison: goals && (() => {
+        const c = compareStrategies(input, currentLevers, goals);
+        return {
+          rates: c.rates,
+          best: c.best,
+          strategies: c.strategies.map((x) => ({
+            key: x.key,
+            levers: x.levers,
+            projection: round(x.projection),
+            value: {
+              available: round2(x.value.available),
+              allowances: round2(x.value.allowances),
+              per: round2(x.value.per),
+              treasury: round2(x.value.treasury),
+              total: round2(x.value.total),
+            },
+          })),
+        };
       })(),
     };
   }

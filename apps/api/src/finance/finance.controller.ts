@@ -152,6 +152,11 @@ class GoalsBody {
   @IsBoolean() caf!: boolean;
   /** Mois d'intercontrat à couvrir par la trésorerie de l'EURL ; 0 : aucun. */
   @IsInt() @Min(0) @Max(24) reserveMonths!: number;
+  /** Revenu net mensuel du foyer nécessaire pour vivre ; 0 : pas de contrainte. */
+  @IsOptional() @IsInt() @Min(0) @Max(1_000_000) needMonthly?: number;
+  /** Taux d'impôt à la reprise de la trésorerie (intercontrat) et à la sortie du PER. */
+  @IsOptional() @IsNumber() @Min(0) @Max(0.45) payoutRate?: number;
+  @IsOptional() @IsNumber() @Min(0) @Max(0.45) retirementRate?: number;
 }
 
 /** Leviers d'un scénario d'optimisation (montants annuels en euros). */

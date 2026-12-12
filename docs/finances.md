@@ -204,7 +204,8 @@ Le tableau de résultat compare :
 
 - la rémunération, les cotisations, l'IS ;
 - le revenu imposable, l'impôt, les ressources CAF et les allocations de N + 2 ;
-- le **disponible** de l'année : revenus − impôt − PER − dons et services payés ;
+- le **disponible** de l'année : revenus + allocations perçues dans l'année − impôt − PER −
+  dons et services payés, et le **revenu net du foyer par mois** qui en découle ;
 - ce qui est **mis de côté** : PER et trésorerie de l'EURL après IS ;
 - le **bilan** : disponible + mis de côté + allocations.
 
@@ -213,7 +214,8 @@ gardées dans le navigateur :
 
 - réduire l'impôt avec le PER ;
 - garder les allocations familiales au taux plein ;
-- constituer une réserve d'intercontrat de N mois.
+- constituer une réserve d'intercontrat de N mois ;
+- garder un revenu nécessaire pour vivre (en euros par mois).
 
 **Optimiser** calcule alors une proposition à partir du foyer saisi :
 
@@ -224,7 +226,44 @@ gardées dans le navigateur :
   couvrant N mois de la rémunération actuelle, cotisations comprises. Cette réserve est
   versée en rémunération pendant l'intercontrat, quand l'impôt et les ressources CAF sont plus
   bas.
-- Si les deux derniers objectifs sont cochés, le plus grand des deux bénéfices est retenu.
+- Si ces deux objectifs sont cochés, le plus grand des deux bénéfices est retenu.
+- **Revenu nécessaire** : tu reçois juste de quoi garder ce revenu net mensuel pour le
+  foyer, et tout le reste est laissé dans l'EURL. Ce revenu compte l'impôt, le PER, les dons
+  et les allocations perçues. Il passe avant les autres objectifs : s'il ne laisse pas assez
+  de bénéfice pour eux, la proposition le dit. S'il est hors d'atteinte même en versant toute
+  la marge, elle indique ce qui manque par mois.
+
+**Ce qui rapporte le plus au final** : sous la proposition, la page compare plusieurs
+stratégies, avec le PER de l'objectif coché :
+
+- tout te verser, le surplus étant placé sur une assurance vie personnelle ;
+- te verser le nécessaire et laisser le reste dans l'EURL ;
+- rester sous le plafond CAF ;
+- garder une réserve de N mois ;
+- le **meilleur dosage** : le bénéfice laissé dans l'EURL qui donne la plus grande valeur
+  finale, en gardant le revenu nécessaire s'il est fixé.
+
+La **valeur finale** est ce que le foyer garde une fois tout sorti. C'est la somme de quatre
+montants :
+
+1. le disponible de l'année ;
+2. les allocations de N + 2 ;
+3. le PER, moins l'impôt de sortie à la retraite ;
+4. la trésorerie de l'EURL reprise plus tard en rémunération : divisée par (1 + taux de
+   cotisations), puis moins l'impôt au taux de l'année de reprise.
+
+Deux hypothèses se choisissent : la tranche d'impôt à la reprise de la trésorerie et celle à
+la sortie du PER (0 %, 11 % ou 30 %). Les rendements des placements ne sont pas comptés. Les
+allocations de l'année de reprise non plus : on suppose ce jour-là des revenus bas, sous le
+plafond.
+
+Pour 1 € de marge en plus, avec une tranche à 30 % et 46 % de cotisations :
+
+| Stratégie | Ce qu'il reste |
+|---|---|
+| Versé tout de suite | 1 ÷ 1,46 × 0,70 ≈ 0,48 € |
+| Versé tout de suite, dans la zone du complément dégressif CAF | ≈ − 0,14 €, car il fait perdre 0,62 € d'allocations |
+| Laissé dans l'EURL et repris avec une tranche à 11 % | 0,85 ÷ 1,46 × 0,89 ≈ 0,52 € (0,46 € au-delà de 42 500 €, IS à 25 %) |
 
 Chaque choix est expliqué, y compris les objectifs sans effet (plafond inconnu, ressources
 déjà sous le plafond…), avec l'écart sur l'impôt, l'IS, les allocations, le disponible, ce

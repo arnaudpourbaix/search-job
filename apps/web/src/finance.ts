@@ -284,7 +284,9 @@ export type Projection = {
   /** Allocations de N + 2 par an ; null sans montant à taux plein saisi. */
   allowances: number | null
   spending: number
+  /** Disponible de l'année, allocations perçues comprises. */
   available: number
+  monthly: number
   wealth: number
 }
 
@@ -300,6 +302,8 @@ export type Simulation =
       eurl: boolean
       revenue: number
       allowanceYear: number
+      /** Allocations perçues dans l'année (ressources de N − 2) ; null : non calculables. */
+      received: number | null
       ceilingsYear: number | null
       cafTier1: number | null
       perCeiling: number | null
@@ -312,10 +316,30 @@ export type Simulation =
         steps: OptimizationStep[]
         projection: Projection
       } | null
+      comparison: {
+        rates: { payout: number; retirement: number }
+        best: StrategyKey
+        strategies: {
+          key: StrategyKey
+          levers: Levers
+          projection: Projection
+          value: { available: number; allowances: number; per: number; treasury: number; total: number }
+        }[]
+      } | null
     }
 
+export type StrategyKey = 'ALL_PAID' | 'NEED' | 'CAF' | 'RESERVE' | 'BEST'
+
 /** Objectifs cochés sur la page Optimisation. */
-export type Goals = { per: boolean; caf: boolean; reserveMonths: number }
+export type Goals = {
+  per: boolean
+  caf: boolean
+  reserveMonths: number
+  needMonthly: number
+  /** Taux d'impôt à la reprise de la trésorerie (intercontrat) et à la sortie du PER. */
+  payoutRate: number
+  retirementRate: number
+}
 
 export type OptimizationStep =
   | { key: 'PER'; amount: number }
@@ -328,6 +352,9 @@ export type OptimizationStep =
   | { key: 'RESERVE'; retained: number; treasury: number; target: number }
   | { key: 'RESERVE_IMPOSSIBLE'; target: number }
   | { key: 'NOT_EURL' }
+  | { key: 'NEED'; monthly: number; retained: number; treasury: number }
+  | { key: 'NEED_LIMITS'; retained: number; wanted: number }
+  | { key: 'NEED_SHORT'; monthly: number; missing: number }
 
 /** Proposition pour des objectifs, calculée à partir du foyer de l'année. */
 export const useOptimization = (year: number, goals: Goals | null) =>
