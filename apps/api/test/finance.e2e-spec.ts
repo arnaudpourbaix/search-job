@@ -291,6 +291,15 @@ describe('Finances (e2e)', () => {
     const s = await summary(2030);
     expect(s.retained).toBe(0);
 
+    // Objectif : réserve de 3 mois d'intercontrat, proposée à partir du foyer.
+    const { body: opt } = await http()
+      .post('/finance/simulation')
+      .send({ year: 2030, ...levers, goals: { per: false, caf: false, reserveMonths: 3 } })
+      .expect(200);
+    expect(opt.proposal.steps[0].key).toBe('RESERVE');
+    expect(opt.proposal.steps[0].treasury).toBeGreaterThanOrEqual(opt.proposal.steps[0].target);
+    expect(opt.proposal.levers.perSelf).toBe(0);
+
     await http().post('/finance/simulation').send({ year: 2030 }).expect(400);
   });
 

@@ -14,7 +14,9 @@ import {
   cafTradeoff,
   cafResources,
   corporateTax,
+  optimize,
   projectYear,
+  type Goals,
   type Levers,
   frenchHolidays,
   incomeTax,
@@ -758,7 +760,13 @@ export class FinanceService {
    * bénéfice laissé dans l'EURL, dons, enfants scolarisés, emploi à domicile, garde.
    * Les allocations sont celles de N + 2, calculées sur les ressources de l'année.
    */
-  async simulation(userId: number, year: number, levers: Levers, now = new Date()) {
+  async simulation(
+    userId: number,
+    year: number,
+    levers: Levers,
+    goals: Goals | null = null,
+    now = new Date(),
+  ) {
     checkYear(year);
     await this.ensureDefaults(userId);
     const [days, chargesP, socialP, taxP, household, cafP] = await Promise.all([
@@ -835,6 +843,11 @@ export class FinanceService {
       currentLevers,
       current: round(projectYear(input, currentLevers)),
       scenario: round(projectYear(input, levers)),
+      /** Proposition pour les objectifs cochés, à partir du foyer. */
+      proposal: goals && (() => {
+        const o = optimize(input, currentLevers, goals);
+        return { goals, levers: o.levers, steps: o.steps, projection: round(o.projection) };
+      })(),
     };
   }
 

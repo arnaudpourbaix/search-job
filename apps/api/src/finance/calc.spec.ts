@@ -4,6 +4,7 @@ import {
   cafResources,
   cafTradeoff,
   corporateTax,
+  optimize,
   projectYear,
   taxBreaks,
   easter,
@@ -285,5 +286,26 @@ describe('optimisation', () => {
     expect(b.remuneration).toBeCloseTo(a.remuneration - 20_000 / 1.46, 2);
     expect(b.cafResources).toBeLessThan(a.cafResources);
     expect(b.allowances!).toBeGreaterThan(a.allowances!);
+  });
+
+  it('propose le PER au plafond, la CAF sous le plafond et une réserve d’intercontrat', () => {
+    const o = optimize(p, none, { per: true, caf: true, reserveMonths: 3 });
+    const caf = o.steps.find((x) => x.key === 'CAF');
+    const reserve = o.steps.find((x) => x.key === 'RESERVE');
+    expect(o.levers.perSelf).toBe(10_000);
+    expect(o.projection.cafResources).toBeLessThanOrEqual(80_000);
+    expect(reserve && reserve.key === 'RESERVE' && reserve.treasury).toBeGreaterThanOrEqual(
+      reserve && reserve.key === 'RESERVE' ? reserve.target : Infinity,
+    );
+    // Le plus grand des deux bénéfices laissés est retenu.
+    expect(o.levers.retainedProfit).toBe(
+      Math.max(caf?.key === 'CAF' ? caf.retained : 0, reserve?.key === 'RESERVE' ? reserve.retained : 0),
+    );
+  });
+
+  it('explique les objectifs sans effet', () => {
+    const o = optimize({ ...p, perCeiling: null, caf: null }, none, { per: true, caf: true, reserveMonths: 0 });
+    expect(o.steps.map((x) => x.key)).toEqual(['PER_NO_CEILING', 'CAF_UNKNOWN']);
+    expect(o.levers).toEqual(none);
   });
 });

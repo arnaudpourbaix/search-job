@@ -306,7 +306,36 @@ export type Simulation =
       currentLevers: Levers
       current: Projection
       scenario: Projection
+      proposal: {
+        goals: Goals
+        levers: Levers
+        steps: OptimizationStep[]
+        projection: Projection
+      } | null
     }
+
+/** Objectifs cochés sur la page Optimisation. */
+export type Goals = { per: boolean; caf: boolean; reserveMonths: number }
+
+export type OptimizationStep =
+  | { key: 'PER'; amount: number }
+  | { key: 'PER_NO_CEILING' }
+  | { key: 'PER_FULL' }
+  | { key: 'CAF'; retained: number }
+  | { key: 'CAF_OK' }
+  | { key: 'CAF_UNKNOWN' }
+  | { key: 'CAF_IMPOSSIBLE' }
+  | { key: 'RESERVE'; retained: number; treasury: number; target: number }
+  | { key: 'RESERVE_IMPOSSIBLE'; target: number }
+  | { key: 'NOT_EURL' }
+
+/** Proposition pour des objectifs, calculée à partir du foyer de l'année. */
+export const useOptimization = (year: number, goals: Goals | null) =>
+  useQuery({
+    queryKey: [...KEY, 'optimization', year, goals],
+    queryFn: () => api.post<Simulation>('/finance/simulation', { year, ...NO_LEVERS, goals }),
+    enabled: goals !== null,
+  })
 
 export const useSimulation = (year: number, levers: Levers | null) =>
   useQuery({

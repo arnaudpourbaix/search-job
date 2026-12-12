@@ -25,6 +25,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateNested,
 } from 'class-validator';
 import { UserId } from '../auth/auth.decorators.js';
 import { FinanceService } from './finance.service.js';
@@ -146,6 +147,13 @@ const euroField = () => (target: object, key: string) => {
   Max(10_000_000)(target, key);
 };
 
+class GoalsBody {
+  @IsBoolean() per!: boolean;
+  @IsBoolean() caf!: boolean;
+  /** Mois d'intercontrat à couvrir par la trésorerie de l'EURL ; 0 : aucun. */
+  @IsInt() @Min(0) @Max(24) reserveMonths!: number;
+}
+
 /** Leviers d'un scénario d'optimisation (montants annuels en euros). */
 class SimulationBody {
   @IsInt()
@@ -170,6 +178,9 @@ class SimulationBody {
   /** Frais de garde des enfants de moins de 6 ans (crédit de 50 %). */
   @euroField() childcare!: number;
   @IsInt() @Min(0) @Max(20) childcareKids!: number;
+
+  /** Objectifs cochés : une proposition est calculée à partir du foyer. */
+  @IsOptional() @ValidateNested() @Type(() => GoalsBody) goals?: GoalsBody;
 }
 
 class ParameterBody {
@@ -207,8 +218,8 @@ export class FinanceController {
   @Post('simulation')
   @HttpCode(200)
   simulation(@UserId() userId: number, @Body() body: SimulationBody) {
-    const { year, ...levers } = body;
-    return this.finance.simulation(userId, year, levers);
+    const { year, goals, ...levers } = body;
+    return this.finance.simulation(userId, year, levers, goals ?? null);
   }
 
   @Get('calendar')

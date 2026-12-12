@@ -4,6 +4,7 @@ import {
   Button,
   Card,
   Center,
+  Checkbox,
   Group,
   List,
   Loader,
@@ -14,7 +15,7 @@ import {
   Text,
   Title,
 } from '@mantine/core'
-import { useDebouncedValue } from '@mantine/hooks'
+import { useDebouncedValue, useLocalStorage } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
 import { IconInfoCircle } from '@tabler/icons-react'
 import { useState, type ReactNode } from 'react'
@@ -23,9 +24,12 @@ import {
   euros,
   useFinanceMutations,
   useFinanceParameters,
+  useOptimization,
   useSimulation,
   useSimulationBase,
+  type Goals,
   type Levers,
+  type OptimizationStep,
   type Projection,
 } from '../../finance.ts'
 import { useYear } from './useYear.ts'
@@ -102,6 +106,157 @@ type Line = {
   good: 'up' | 'down' | null
   strong?: boolean
   hide?: boolean
+}
+
+/** Explication d'une étape de la proposition. */
+function stepText(s: OptimizationStep, allowanceYear: number): ReactNode {
+  switch (s.key) {
+    case 'PER':
+      return (
+        <>
+          Verser <b>{euros(s.amount)}</b> de plus sur le PER, jusqu’au plafond disponible.
+        </>
+      )
+    case 'PER_NO_CEILING':
+      return 'PER : plafond disponible inconnu, à saisir dans le foyer (avis d’impôt).'
+    case 'PER_FULL':
+      return 'PER : les versements atteignent déjà le plafond.'
+    case 'CAF':
+      return (
+        <>
+          Laisser <b>{euros(s.retained)}</b> de bénéfice dans l’EURL pour repasser sous le plafond
+          CAF : allocations {allowanceYear} au taux plein.
+        </>
+      )
+    case 'CAF_OK':
+      return 'CAF : les ressources sont déjà sous le plafond.'
+    case 'CAF_UNKNOWN':
+      return 'CAF : plafonds ou montant à taux plein à saisir dans les paramètres.'
+    case 'CAF_IMPOSSIBLE':
+      return 'CAF : même sans aucune rémunération, les ressources dépassent le plafond.'
+    case 'RESERVE':
+      return (
+        <>
+          Laisser <b>{euros(s.retained)}</b> de bénéfice dans l’EURL : après IS, une trésorerie de{' '}
+          <b>{euros(s.treasury)}</b> pour {euros(s.target)} de rémunération à verser pendant
+          l’intercontrat, cotisations comprises.
+        </>
+      )
+    case 'RESERVE_IMPOSSIBLE':
+      return `Réserve : la marge de l’année ne suffit pas pour ${euros(s.target)} de trésorerie.`
+    case 'NOT_EURL':
+      return 'Bénéfice laissé dans la société : sans objet en entreprise individuelle.'
+  }
+}
+
+const DEFAULT_GOALS: Goals = { per: true, caf: true, reserveMonths: 0 }
+
+/** Objectifs cochés, puis proposition calculée à partir du foyer. */
+function GoalsCard({
+  year,
+  eurl,
+  current,
+  onTry,
+}: {
+  year: number
+  eurl: boolean
+  current: Projection
+  onTry: (levers: Levers) => void
+}) {
+  const [goals, setGoals] = useLocalStorage<Goals>({
+    key: 'finances-goals',
+    defaultValue: DEFAULT_GOALS,
+    getInitialValueInEffect: false,
+  })
+  const [asked, setAsked] = useState<Goals | null>(null)
+  const opt = useOptimization(year, asked)
+  const result = opt.data?.available ? opt.data : null
+  const proposal = result && asked && JSON.stringify(result.proposal?.goals) === JSON.stringify(asked) ? result.proposal : null
+  const set = (patch: Partial<Goals>) => setGoals({ ...goals, ...patch })
+  const reserve = goals.reserveMonths > 0
+  const none = !goals.per && !goals.caf && !reserve
+  const deltas: { label: string; value: (p: Projection) => number; good: 'up' | 'down' }[] = [
+    { label: `Impôt sur les revenus ${year}`, value: (p) => p.incomeTax, good: 'down' },
+    ...(eurl ? [{ label: 'Impôt sur les sociétés', value: (p: Projection) => p.corporateTax, good: 'down' as const }] : []),
+    { label: `Allocations ${year + 2} (par an)`, value: (p) => p.allowances ?? 0, good: 'up' },
+    { label: 'Disponible cette année', value: (p) => p.available, good: 'up' },
+    { label: 'Mis de côté (PER, trésorerie)', value: (p) => p.per + p.treasury, good: 'up' },
+    { label: 'Bilan', value: (p) => p.wealth + (p.allowances ?? 0), good: 'up' },
+  ]
+  return (
+    <Card withBorder>
+      <Title order={4}>Objectifs</Title>
+      <Stack gap="xs" mt="sm">
+        <Checkbox
+          label="Réduire l’impôt avec le PER (versements jusqu’au plafond)"
+          checked={goals.per}
+          onChange={(e) => set({ per: e.currentTarget.checked })}
+        />
+        <Checkbox
+          label={`Garder les allocations familiales au taux plein (sous le plafond CAF ${year + 2})`}
+          checked={goals.caf}
+          disabled={!eurl}
+          onChange={(e) => set({ caf: e.currentTarget.checked })}
+        />
+        <Group gap="sm" align="center">
+          <Checkbox
+            label="Constituer une réserve d’intercontrat de"
+            checked={reserve}
+            disabled={!eurl}
+            onChange={(e) => set({ reserveMonths: e.currentTarget.checked ? 3 : 0 })}
+          />
+          <NumberInput
+            w={70}
+            size="xs"
+            value={goals.reserveMonths || 3}
+            disabled={!reserve || !eurl}
+            onChange={(v) => set({ reserveMonths: Math.max(1, num(v)) })}
+            min={1}
+            max={24}
+            allowDecimal={false}
+          />
+          <Text size="sm">mois</Text>
+        </Group>
+        <Group justify="flex-end">
+          <Button onClick={() => setAsked({ ...goals })} disabled={none} loading={opt.isFetching}>
+            Optimiser
+          </Button>
+        </Group>
+      </Stack>
+      {proposal && (
+        <>
+          <Title order={5} mt="md">
+            Proposition
+          </Title>
+          <List size="sm" mt={4} spacing={4}>
+            {proposal.steps.map((st, i) => (
+              <List.Item key={i}>{stepText(st, year + 2)}</List.Item>
+            ))}
+          </List>
+          <Table mt="xs" fz="sm">
+            <Table.Tbody>
+              {deltas.map((d) => (
+                <Table.Tr key={d.label}>
+                  <Table.Td>{d.label}</Table.Td>
+                  <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
+                    {euros(d.value(proposal.projection))}
+                  </Table.Td>
+                  <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
+                    <Delta value={d.value(proposal.projection) - d.value(current)} good={d.good} />
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+          <Group justify="flex-end" mt="xs">
+            <Button variant="light" onClick={() => onTry(proposal.levers)}>
+              Reprendre dans le scénario
+            </Button>
+          </Group>
+        </>
+      )}
+    </Card>
+  )
 }
 
 export function OptimizationPage() {
@@ -229,6 +384,18 @@ export function OptimizationPage() {
         leur effet sur les allocations familiales de {b.allowanceYear}. « Actuel » : le foyer {year}{' '}
         tel que saisi, pour {euros(b.revenue)} de chiffre d’affaires.
       </Text>
+      <GoalsCard
+        year={year}
+        eurl={b.eurl}
+        current={b.current}
+        onTry={(p) =>
+          // Garde les autres leviers du scénario (dons, enfants…).
+          setEdited({
+            year,
+            levers: { ...l, perSelf: p.perSelf, perPartner: p.perPartner, retainedProfit: p.retainedProfit },
+          })
+        }
+      />
       <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="lg">
         <Card withBorder>
           <Title order={4}>Leviers</Title>

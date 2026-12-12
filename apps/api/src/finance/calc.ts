@@ -446,3 +446,101 @@ export function projectYear(p: ProjectionInput, l: Levers) {
     wealth: available + per + treasury,
   };
 }
+
+/** Objectifs cochés sur la page Optimisation. */
+export type Goals = {
+  /** Compléter les versements PER jusqu'au plafond disponible. */
+  per: boolean;
+  /** Ramener les ressources CAF sous le premier plafond (bénéfice laissé dans l'EURL). */
+  caf: boolean;
+  /** Mois d'intercontrat à couvrir par la trésorerie de l'EURL ; 0 : aucun. */
+  reserveMonths: number;
+};
+
+export type OptimizationStep =
+  | { key: 'PER'; amount: number }
+  | { key: 'PER_NO_CEILING' }
+  | { key: 'PER_FULL' }
+  | { key: 'CAF'; retained: number }
+  | { key: 'CAF_OK' }
+  | { key: 'CAF_UNKNOWN' }
+  | { key: 'CAF_IMPOSSIBLE' }
+  | { key: 'RESERVE'; retained: number; treasury: number; target: number }
+  | { key: 'RESERVE_IMPOSSIBLE'; target: number }
+  | { key: 'NOT_EURL' };
+
+/** Plus petite valeur de [lo, hi] qui satisfait ok (croissante), à l'euro ; null si aucune. */
+function smallest(lo: number, hi: number, ok: (v: number) => boolean) {
+  if (!ok(hi)) return null;
+  if (ok(lo)) return lo;
+  for (let i = 0; i < 50 && hi - lo > 1; i++) {
+    const mid = (lo + hi) / 2;
+    if (ok(mid)) hi = mid;
+    else lo = mid;
+  }
+  return Math.ceil(hi);
+}
+
+/**
+ * Proposition pour les objectifs cochés, à partir des leviers du foyer :
+ * - PER : versements complétés jusqu'au plafond disponible ;
+ * - CAF : bénéfice laissé dans l'EURL juste nécessaire pour ramener les ressources sous
+ *   le premier plafond ;
+ * - intercontrat : bénéfice laissé pour garder, après IS, une trésorerie couvrant N mois
+ *   de la rémunération actuelle, cotisations comprises.
+ * Le bénéfice laissé retenu est le plus grand des deux. Les étapes expliquent chaque choix.
+ */
+export function optimize(p: ProjectionInput, current: Levers, goals: Goals) {
+  const steps: OptimizationStep[] = [];
+  const base = projectYear(p, current);
+  let levers = { ...current };
+
+  if (goals.per) {
+    const per = current.perSelf + current.perPartner;
+    if (p.perCeiling === null) steps.push({ key: 'PER_NO_CEILING' });
+    else if (per >= p.perCeiling) steps.push({ key: 'PER_FULL' });
+    else {
+      levers = { ...levers, perSelf: current.perSelf + (p.perCeiling - per) };
+      steps.push({ key: 'PER', amount: p.perCeiling - per });
+    }
+  }
+
+  const eurl = p.selfEmployed === null;
+  const maxRetained = Math.max(0, Math.floor(base.margin));
+  let retained = current.retainedProfit;
+  if ((goals.caf || goals.reserveMonths > 0) && !eurl) steps.push({ key: 'NOT_EURL' });
+
+  if (goals.caf && eurl) {
+    const tier1 = p.caf?.ceilings?.tier1;
+    if (tier1 === undefined) steps.push({ key: 'CAF_UNKNOWN' });
+    else if (base.cafResources <= tier1) steps.push({ key: 'CAF_OK' });
+    else {
+      const r = smallest(
+        current.retainedProfit,
+        maxRetained,
+        (v) => projectYear(p, { ...current, retainedProfit: v }).cafResources <= tier1,
+      );
+      if (r === null) steps.push({ key: 'CAF_IMPOSSIBLE' });
+      else {
+        retained = Math.max(retained, r);
+        steps.push({ key: 'CAF', retained: r });
+      }
+    }
+  }
+
+  if (goals.reserveMonths > 0 && eurl) {
+    // Coût mensuel de la rémunération actuelle pour la société, cotisations comprises.
+    const target = Math.round(
+      ((base.remuneration * (1 + p.socialRate)) / 12) * goals.reserveMonths,
+    );
+    const r = smallest(0, maxRetained, (v) => v - corporateTax(v) >= target);
+    if (r === null) steps.push({ key: 'RESERVE_IMPOSSIBLE', target });
+    else {
+      retained = Math.max(retained, r);
+      steps.push({ key: 'RESERVE', retained: r, treasury: r - corporateTax(r), target });
+    }
+  }
+
+  levers = { ...levers, retainedProfit: retained };
+  return { levers, steps, projection: projectYear(p, levers) };
+}

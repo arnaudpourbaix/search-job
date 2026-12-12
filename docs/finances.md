@@ -208,6 +208,29 @@ Le tableau de résultat compare :
 - ce qui est **mis de côté** : PER et trésorerie de l'EURL après IS ;
 - le **bilan** : disponible + mis de côté + allocations.
 
+**Objectifs** : en haut de la page, des cases à cocher disent ce que l'on cherche. Elles sont
+gardées dans le navigateur :
+
+- réduire l'impôt avec le PER ;
+- garder les allocations familiales au taux plein ;
+- constituer une réserve d'intercontrat de N mois.
+
+**Optimiser** calcule alors une proposition à partir du foyer saisi :
+
+- **PER** : les versements sont complétés jusqu'au plafond disponible.
+- **Allocations au taux plein** : l'EURL garde le plus petit bénéfice qui ramène les
+  ressources CAF sous le premier plafond.
+- **Réserve d'intercontrat** : l'EURL garde le bénéfice qui laisse, après IS, une trésorerie
+  couvrant N mois de la rémunération actuelle, cotisations comprises. Cette réserve est
+  versée en rémunération pendant l'intercontrat, quand l'impôt et les ressources CAF sont plus
+  bas.
+- Si les deux derniers objectifs sont cochés, le plus grand des deux bénéfices est retenu.
+
+Chaque choix est expliqué, y compris les objectifs sans effet (plafond inconnu, ressources
+déjà sous le plafond…), avec l'écart sur l'impôt, l'IS, les allocations, le disponible, ce
+qui est mis de côté et le bilan. **Reprendre dans le scénario** applique la proposition aux
+leviers, sans toucher aux dons ni aux enfants déjà saisis.
+
 Le bouton **Repasser sous le plafond CAF** propose le bénéfice à laisser dans l'EURL pour
 ramener les ressources au plafond. C'est une estimation, que le calcul vérifie.
 
