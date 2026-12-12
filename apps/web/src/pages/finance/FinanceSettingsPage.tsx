@@ -756,12 +756,26 @@ function HouseholdModal({ household, onClose }: { household: Household; onClose:
           value={h.partnerIncome}
           onChange={(partnerIncome) => set({ partnerIncome })}
         />
-        <Amount
-          label="Versements PER déductibles"
-          description="Réduisent l’impôt, pas les ressources CAF"
-          value={h.perDeduction}
-          onChange={(perDeduction) => set({ perDeduction })}
-        />
+        <div>
+          <SimpleGrid cols={2}>
+            <Amount
+              label="PER déductible : toi (6NS)"
+              value={h.perSelf}
+              onChange={(perSelf) => set({ perSelf })}
+            />
+            <Amount
+              label="PER déductible : conjoint (6NT)"
+              value={h.perPartner}
+              onChange={(perPartner) => set({ perPartner })}
+            />
+          </SimpleGrid>
+          <Text size="xs" c="dimmed" mt={4}>
+            Sur l’avis d’impôt, prends le <b>montant retenu</b>, pas le montant déclaré : la
+            déduction est plafonnée pour chaque déclarant, et seul le montant retenu est retiré du
+            revenu imposable. Pour l’année en cours, mets les versements prévus, dans la limite du
+            « plafond épargne retraite » indiqué sur l’avis. Sans effet sur les ressources CAF.
+          </Text>
+        </div>
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
             Annuler
@@ -806,7 +820,8 @@ function HouseholdCard({ households, year }: { households: Household[]; year: nu
           <>
             {h.couple ? 'Couple' : 'Seul'}, {decimal(h.taxParts)} parts, {h.cafChildren} enfants ·
             conjoint {euros(h.partnerIncome)}
-            {h.perDeduction > 0 && ` · PER ${euros(h.perDeduction)}`}
+            {h.perSelf + h.perPartner > 0 &&
+              ` · PER ${euros(h.perSelf)} + ${euros(h.perPartner)}`}
           </>
         ) : (
           'Aucun foyer saisi.'
@@ -818,7 +833,7 @@ function HouseholdCard({ households, year }: { households: Household[]; year: nu
           household={
             h
               ? { ...h, year }
-              : { year, couple: true, taxParts: 2, cafChildren: 0, partnerIncome: 0, perDeduction: 0 }
+              : { year, couple: true, taxParts: 2, cafChildren: 0, partnerIncome: 0, perSelf: 0, perPartner: 0 }
           }
           onClose={() => setEditing(false)}
         />

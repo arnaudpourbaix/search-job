@@ -562,8 +562,10 @@ model Household {
   /// Salaire net imposable annuel du conjoint (cumul de la fiche de paie de décembre),
   /// avant l'abattement de 10 % (euros).
   partnerIncome Int     @default(0)
-  /// Versements sur un PER déduits du revenu imposable (euros). Sans effet sur la CAF.
-  perDeduction  Int     @default(0)
+  /// Versements PER déduits du revenu imposable (euros), « montant retenu » de l'avis
+  /// d'impôt : le gérant (case 6NS) et le conjoint (case 6NT). Sans effet sur la CAF.
+  perSelf       Int     @default(0)
+  perPartner    Int     @default(0)
 
   userId Int
   user   User @relation(fields: [userId], references: [id], onDelete: Cascade)

@@ -42,7 +42,9 @@ export type Household = {
   taxParts: number
   cafChildren: number
   partnerIncome: number
-  perDeduction: number
+  /** PER déductible, « montant retenu » : gérant (6NS) et conjoint (6NT). */
+  perSelf: number
+  perPartner: number
 }
 
 export type TaxValue = {

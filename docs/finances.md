@@ -84,7 +84,11 @@ chaque année ; le formulaire le calcule à partir des deux montants, pris :
 
 1. Abattement de 10 % sur chaque revenu (rémunération du gérant, revenus du conjoint), borné
    par le minimum et le maximum de l'année.
-2. Déduction des versements PER.
+2. Déduction des versements PER, saisis par déclarant (toi en 6NS, le conjoint en 6NT). Sur
+   l'avis d'impôt, c'est le **montant retenu** qui compte, pas le montant déclaré : la déduction
+   est plafonnée pour chacun (« plafond épargne retraite » de l'avis), et l'application ne
+   recalcule pas ce plafond. Pour l'année en cours, saisir les versements prévus dans cette
+   limite.
 3. Barème progressif par part, puis **plafonnement du quotient familial** : l'avantage des
    demi-parts au-delà du couple (ou de la personne seule) est limité.
 4. **Décote** si l'impôt est faible.

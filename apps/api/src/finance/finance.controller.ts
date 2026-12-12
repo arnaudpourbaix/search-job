@@ -105,7 +105,12 @@ class HouseholdBody {
   @IsInt({ message: 'Les versements PER sont un nombre entier d’euros' })
   @Min(0)
   @Max(1_000_000)
-  perDeduction!: number;
+  perSelf!: number;
+
+  @IsInt({ message: 'Les versements PER sont un nombre entier d’euros' })
+  @Min(0)
+  @Max(1_000_000)
+  perPartner!: number;
 }
 
 class ParameterBody {

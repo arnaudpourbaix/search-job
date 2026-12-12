@@ -251,7 +251,11 @@ function IncomeCard({ s }: { s: FinanceSummary }) {
             value={s.tax ? `− ${euros(s.tax.amount)}` : '—'}
             hint={
               s.tax
-                ? `Imposable ${euros(s.tax.taxable)} (abattement ${euros(s.tax.allowance)})` +
+                ? `Imposable ${euros(s.tax.taxable)} (abattement ${euros(s.tax.allowance)}` +
+                  (s.household!.perSelf + s.household!.perPartner
+                    ? `, PER ${euros(s.household!.perSelf + s.household!.perPartner)}`
+                    : '') +
+                  ')' +
                   (s.tax.decote ? `, décote ${euros(s.tax.decote)} sur ${euros(s.tax.beforeDecote)}` : '') +
                   `, ${decimal(s.household!.taxParts)} parts`
                 : 'Foyer à renseigner dans les paramètres'

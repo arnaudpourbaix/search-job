@@ -61,7 +61,8 @@ const HOUSEHOLD = {
   taxParts: 5,
   cafChildren: 4,
   partnerIncome: 15_600,
-  perDeduction: 0,
+  perSelf: 0,
+  perPartner: 0,
 };
 
 describe('Finances (e2e)', () => {

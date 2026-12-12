@@ -46,7 +46,8 @@ export type HouseholdInput = {
   taxParts: number;
   cafChildren: number;
   partnerIncome: number;
-  perDeduction: number;
+  perSelf: number;
+  perPartner: number;
 };
 
 /** Alerte des finances, ajoutée aux notifications (sans piste). */
@@ -430,7 +431,7 @@ export class FinanceService {
             couple: household.couple,
             parts: household.taxParts,
             incomes: [pay.net, partnerIncome],
-            perDeduction: household.perDeduction,
+            perDeduction: household.perSelf + household.perPartner,
           })
         : null;
     const allowances = await this.allowancesReceived(userId, year, household?.cafChildren ?? null);
