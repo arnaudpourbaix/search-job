@@ -289,19 +289,11 @@ describe('optimisation', () => {
     expect(b.allowances!).toBeGreaterThan(a.allowances!);
   });
 
-  it('propose le PER au plafond, la CAF sous le plafond et une réserve d’intercontrat', () => {
-    const o = optimize(p, none, { per: true, caf: true, reserveMonths: 3 });
-    const caf = o.steps.find((x) => x.key === 'CAF');
-    const reserve = o.steps.find((x) => x.key === 'RESERVE');
+  it('propose le PER au plafond et la CAF sous le plafond', () => {
+    const o = optimize(p, none, { per: true, caf: true, reserveMonths: 0 });
     expect(o.levers.perSelf).toBe(10_000);
     expect(o.projection.cafResources).toBeLessThanOrEqual(80_000);
-    expect(reserve && reserve.key === 'RESERVE' && reserve.treasury).toBeGreaterThanOrEqual(
-      reserve && reserve.key === 'RESERVE' ? reserve.target : Infinity,
-    );
-    // Le plus grand des deux bénéfices laissés est retenu.
-    expect(o.levers.retainedProfit).toBe(
-      Math.max(caf?.key === 'CAF' ? caf.retained : 0, reserve?.key === 'RESERVE' ? reserve.retained : 0),
-    );
+    expect(o.steps.map((x) => x.key)).toEqual(['PER', 'CAF']);
   });
 
   it('explique les objectifs sans effet', () => {
@@ -334,20 +326,34 @@ describe('optimisation', () => {
   });
 
   it('compare les stratégies sur leur valeur finale et trouve le meilleur dosage', () => {
-    const c = compareStrategies(p, none, { per: false, caf: true, reserveMonths: 3, needMonthly: 0 });
-    const keys = c.strategies.map((x) => x.key);
-    expect(keys).toEqual(['ALL_PAID', 'CAF', 'RESERVE', 'BEST']);
+    const c = compareStrategies(p, none, { per: false, caf: true, reserveMonths: 0, needMonthly: 0 });
+    expect(c.strategies.map((x) => x.key)).toEqual(['ALL_PAID', 'CAF', 'BEST']);
     expect(c.strategies[0].levers.retainedProfit).toBe(0);
     const best = c.strategies.find((x) => x.key === 'BEST')!;
     for (const x of c.strategies) expect(best.value.total).toBeGreaterThanOrEqual(x.value.total - 1);
     // Trésorerie reprise plus tard : cotisations puis impôt au taux de la reprise.
-    const reserve = c.strategies.find((x) => x.key === 'RESERVE')!;
-    expect(reserve.value.treasury).toBeCloseTo((reserve.projection.treasury / 1.46) * 0.89, 6);
+    expect(best.value.treasury).toBeCloseTo((best.projection.treasury / 1.46) * 0.89, 6);
   });
 
-  it('garde le revenu nécessaire dans le meilleur dosage', () => {
-    const c = compareStrategies(p, none, { per: false, caf: false, reserveMonths: 0, needMonthly: 4_000, payoutRate: 0 });
+  it('donne le revenu net et l’épargne mensuels, la réserve venant de l’épargne ou de l’EURL', () => {
+    const c = compareStrategies(p, none, { per: false, caf: false, reserveMonths: 6, needMonthly: 4_000 });
+    expect(c.reserveTarget).toBe(24_000);
+    const all = c.strategies[0];
+    expect(all.income).toBe(4_000);
+    expect(all.savings).toBeCloseTo(all.projection.available / 12 - 4_000, 6);
+    // Tout versé : la réserve n'est que l'épargne de l'année.
+    expect(all.reserve).toBeCloseTo(all.savings * 12, 6);
     const best = c.strategies.find((x) => x.key === 'BEST')!;
-    expect(best.projection.monthly).toBeGreaterThanOrEqual(4_000);
+    expect(best.enough && best.reserveOk).toBe(true);
+    expect(best.reserve).toBeGreaterThanOrEqual(24_000 - 1);
+    expect(best.projection.available).toBeGreaterThanOrEqual(48_000 - 1);
+  });
+
+  it('signale une réserve sans revenu nécessaire, ou hors d’atteinte', () => {
+    const a = compareStrategies(p, none, { per: false, caf: false, reserveMonths: 3, needMonthly: 0 });
+    expect(a.notes.map((x) => x.key)).toContain('RESERVE_NO_NEED');
+    const b = compareStrategies(p, none, { per: false, caf: false, reserveMonths: 24, needMonthly: 6_000 });
+    expect(b.notes.map((x) => x.key)).toContain('RESERVE_IMPOSSIBLE');
+    expect(b.best).toBeNull();
   });
 });

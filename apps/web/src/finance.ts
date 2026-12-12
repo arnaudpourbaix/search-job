@@ -318,17 +318,33 @@ export type Simulation =
       } | null
       comparison: {
         rates: { payout: number; retirement: number }
-        best: StrategyKey
-        strategies: {
-          key: StrategyKey
-          levers: Levers
-          projection: Projection
-          value: { available: number; allowances: number; per: number; treasury: number; total: number }
-        }[]
+        needMonthly: number
+        /** Réserve d'intercontrat visée (mois × revenu nécessaire) ; 0 : aucune. */
+        reserveTarget: number
+        notes: OptimizationStep[]
+        /** Stratégie la plus rentable qui respecte le nécessaire et la réserve ; null : aucune. */
+        best: StrategyKey | null
+        strategies: Strategy[]
       } | null
     }
 
-export type StrategyKey = 'ALL_PAID' | 'NEED' | 'CAF' | 'RESERVE' | 'BEST'
+export type StrategyKey = 'ALL_PAID' | 'NEED' | 'CAF' | 'BEST'
+
+export type Strategy = {
+  key: StrategyKey
+  levers: Levers
+  projection: Projection
+  value: { available: number; allowances: number; per: number; treasury: number; total: number }
+  /** Revenu net mensuel du foyer pour vivre. */
+  income: number
+  /** Épargne personnelle mensuelle (surplus au-delà du nécessaire). */
+  savings: number
+  /** Réserve d'intercontrat : épargne de l'année + trésorerie reprise ; en mois de nécessaire. */
+  reserve: number
+  reserveMonths: number | null
+  enough: boolean
+  reserveOk: boolean
+}
 
 /** Objectifs cochés sur la page Optimisation. */
 export type Goals = {
@@ -349,7 +365,7 @@ export type OptimizationStep =
   | { key: 'CAF_OK' }
   | { key: 'CAF_UNKNOWN' }
   | { key: 'CAF_IMPOSSIBLE' }
-  | { key: 'RESERVE'; retained: number; treasury: number; target: number }
+  | { key: 'RESERVE_NO_NEED' }
   | { key: 'RESERVE_IMPOSSIBLE'; target: number }
   | { key: 'NOT_EURL' }
   | { key: 'NEED'; monthly: number; retained: number; treasury: number }

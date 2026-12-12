@@ -23,6 +23,7 @@ import { IconInfoCircle } from '@tabler/icons-react'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import {
+  decimal,
   euros,
   useFinanceMutations,
   useFinanceParameters,
@@ -137,16 +138,10 @@ function stepText(s: OptimizationStep, allowanceYear: number): ReactNode {
       return 'CAF : plafonds ou montant à taux plein à saisir dans les paramètres.'
     case 'CAF_IMPOSSIBLE':
       return 'CAF : même sans aucune rémunération, les ressources dépassent le plafond.'
-    case 'RESERVE':
-      return (
-        <>
-          Laisser <b>{euros(s.retained)}</b> de bénéfice dans l’EURL : après IS, une trésorerie de{' '}
-          <b>{euros(s.treasury)}</b> pour {euros(s.target)} de rémunération à verser pendant
-          l’intercontrat, cotisations comprises.
-        </>
-      )
+    case 'RESERVE_NO_NEED':
+      return 'Réserve : fixe le revenu nécessaire pour vivre, elle se compte en mois de ce revenu.'
     case 'RESERVE_IMPOSSIBLE':
-      return `Réserve : la marge de l’année ne suffit pas pour ${euros(s.target)} de trésorerie.`
+      return `Réserve : l’année ne permet pas de mettre ${euros(s.target)} de côté en gardant le revenu nécessaire.`
     case 'NOT_EURL':
       return 'Bénéfice laissé dans la société : sans objet en entreprise individuelle.'
     case 'NEED':
@@ -186,12 +181,29 @@ const DEFAULT_GOALS: StoredGoals = {
   retirementRate: 0.11,
 }
 
-const STRATEGY: Record<StrategyKey, (months: number) => string> = {
-  ALL_PAID: () => 'Tout te verser (surplus placé sur ton assurance vie)',
-  NEED: () => 'Te verser le nécessaire, le reste dans l’EURL',
-  CAF: () => 'Rester sous le plafond CAF',
-  RESERVE: (m) => `Réserve d’intercontrat de ${m} mois`,
-  BEST: () => 'Meilleur dosage',
+const STRATEGY: Record<StrategyKey, string> = {
+  ALL_PAID: 'Tout te verser (épargne sur ton assurance vie)',
+  NEED: 'Te verser le nécessaire, le reste dans l’EURL',
+  CAF: 'Rester sous le plafond CAF',
+  BEST: 'Meilleur dosage',
+}
+
+function Stat({ label, value, hint }: { label: string; value: string; hint?: ReactNode }) {
+  return (
+    <div>
+      <Text size="xs" c="dimmed">
+        {label}
+      </Text>
+      <Text size="xl" fw={700}>
+        {value}
+      </Text>
+      {hint && (
+        <Text size="xs" c="dimmed">
+          {hint}
+        </Text>
+      )}
+    </div>
+  )
 }
 
 const RATES = [
@@ -235,8 +247,6 @@ function GoalsCard({
   const [asked, setAsked] = useState<Goals | null>(null)
   const opt = useOptimization(year, asked)
   const result = opt.data?.available ? opt.data : null
-  // La requête porte les objectifs demandés : sa réponse est la bonne proposition.
-  const proposal = result?.proposal ?? null
   const set = (patch: Partial<StoredGoals>) => setGoals({ ...goals, ...patch })
   const reserve = goals.reserveMonths > 0
   const needed = goals.needOn && goals.need > 0
@@ -250,16 +260,10 @@ function GoalsCard({
   }
   const comparison = result?.comparison ?? null
   const bestTotal = comparison
-    ? Math.max(...comparison.strategies.map((x) => x.value.total))
+    ? Math.max(...comparison.strategies.filter((x) => x.enough && x.reserveOk).map((x) => x.value.total), 0)
     : 0
-  const deltas: { label: string; value: (p: Projection) => number; good: 'up' | 'down' }[] = [
-    { label: `Impôt sur les revenus ${year}`, value: (p) => p.incomeTax, good: 'down' },
-    ...(eurl ? [{ label: 'Impôt sur les sociétés', value: (p: Projection) => p.corporateTax, good: 'down' as const }] : []),
-    { label: `Allocations ${year + 2} (par an)`, value: (p) => p.allowances ?? 0, good: 'up' },
-    { label: 'Revenu net du foyer par mois', value: (p) => p.monthly, good: 'up' },
-    { label: 'Mis de côté (PER, trésorerie)', value: (p) => p.per + p.treasury, good: 'up' },
-    { label: 'Bilan', value: (p) => p.wealth + (p.allowances ?? 0), good: 'up' },
-  ]
+  // La requête porte les objectifs demandés : sa réponse est la bonne comparaison.
+  const best = comparison?.strategies.find((x) => x.key === comparison.best) ?? null
   return (
     <Card withBorder>
       <Title order={4}>Objectifs</Title>
@@ -277,7 +281,7 @@ function GoalsCard({
         />
         <Group gap="sm" align="center">
           <Checkbox
-            label="Constituer une réserve d’intercontrat de"
+            label="Garder une réserve d’intercontrat de"
             checked={reserve}
             disabled={!eurl}
             onChange={(e) => set({ reserveMonths: e.currentTarget.checked ? 3 : 0 })}
@@ -292,7 +296,7 @@ function GoalsCard({
             max={24}
             allowDecimal={false}
           />
-          <Text size="sm">mois</Text>
+          <Text size="sm">mois de revenu nécessaire</Text>
         </Group>
         <Group gap="sm" align="center">
           <Checkbox
@@ -317,7 +321,8 @@ function GoalsCard({
         </Group>
         <Text size="xs" c="dimmed" mt={-4}>
           Revenu net du foyer après impôt, PER et dons, allocations perçues comprises
-          (actuellement {euros(current.monthly)}). Tout le reste est laissé dans l’EURL.
+          (actuellement {euros(current.monthly)}). Le surplus devient de l’épargne, personnelle ou
+          dans l’EURL : la réserve compte les deux.
         </Text>
         <Text size="sm" fw={600} mt="xs">
           Hypothèses pour comparer ce que chaque stratégie rapporte au final
@@ -338,103 +343,153 @@ function GoalsCard({
           </Button>
         </Group>
       </Stack>
-      {proposal && (
+      {comparison && (
         <>
-          <Title order={5} mt="md">
-            Proposition
-          </Title>
-          <List size="sm" mt={4} spacing={4}>
-            {proposal.steps.map((st, i) => (
-              <List.Item key={i}>{stepText(st, year + 2)}</List.Item>
-            ))}
-          </List>
-          <Table mt="xs" fz="sm">
-            <Table.Tbody>
-              {deltas.map((d) => (
-                <Table.Tr key={d.label}>
-                  <Table.Td>{d.label}</Table.Td>
-                  <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
-                    {euros(d.value(proposal.projection))}
-                  </Table.Td>
-                  <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
-                    <Delta value={d.value(proposal.projection) - d.value(current)} good={d.good} />
-                  </Table.Td>
-                </Table.Tr>
+          {comparison.notes.length > 0 && (
+            <List size="sm" mt="md" spacing={4}>
+              {comparison.notes.map((st, i) => (
+                <List.Item key={i}>{stepText(st, year + 2)}</List.Item>
               ))}
-            </Table.Tbody>
-          </Table>
-          <Group justify="flex-end" mt="xs">
-            <Button variant="light" onClick={() => onTry(proposal.levers)}>
-              Reprendre dans le scénario
-            </Button>
-          </Group>
-        </>
-      )}
-      {comparison && eurl && (
-        <>
-          <Title order={5} mt="md">
-            Ce qui rapporte le plus au final
-          </Title>
-          <Table mt={4} fz="sm">
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>Stratégie</Table.Th>
-                <Table.Th ta="right">Laissé dans l’EURL</Table.Th>
-                <Table.Th ta="right">Par mois</Table.Th>
-                <Table.Th ta="right">Allocations {year + 2}</Table.Th>
-                <Table.Th ta="right">Valeur finale</Table.Th>
-                <Table.Th />
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {comparison.strategies.map((x) => {
-                const top = x.key === comparison.best
-                return (
-                  <Table.Tr key={x.key} bg={top ? 'var(--mantine-color-teal-light)' : undefined}>
-                    <Table.Td>
-                      {STRATEGY[x.key](request.reserveMonths)}
-                      {top && (
-                        <Badge ml={6} size="xs" color="teal">
-                          le plus rentable
-                        </Badge>
-                      )}
-                    </Table.Td>
-                    <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
-                      {euros(x.levers.retainedProfit)}
-                    </Table.Td>
-                    <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
-                      {euros(x.projection.monthly)}
-                    </Table.Td>
-                    <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
-                      {euros(x.value.allowances)}
-                    </Table.Td>
-                    <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
-                      <b>{euros(x.value.total)}</b>
-                      {!top && (
-                        <Text size="xs" c="red">
-                          − {euros(bestTotal - x.value.total)}
-                        </Text>
-                      )}
-                    </Table.Td>
-                    <Table.Td ta="right">
-                      <Button size="compact-xs" variant="subtle" onClick={() => onTry(x.levers)}>
-                        Reprendre
-                      </Button>
-                    </Table.Td>
+            </List>
+          )}
+          {best ? (
+            <>
+              <Title order={5} mt="md">
+                Proposition : {STRATEGY[best.key].toLowerCase()}
+              </Title>
+              <SimpleGrid cols={{ base: 2, sm: 3 }} mt="xs">
+                <Stat label="Revenu net mensuel" value={euros(best.income)} hint="Pour le foyer, allocations comprises" />
+                <Stat
+                  label="Épargne mensuelle"
+                  value={euros(best.savings)}
+                  hint="Personnelle : compte, assurance vie"
+                />
+                {eurl && (
+                  <Stat
+                    label="Laissé dans l’EURL"
+                    value={euros(best.levers.retainedProfit)}
+                    hint={`Trésorerie ${euros(best.projection.treasury)} après IS`}
+                  />
+                )}
+                <Stat
+                  label="PER"
+                  value={euros(best.projection.per)}
+                  hint={`par an, ${euros(best.projection.per / 12)} par mois`}
+                />
+                {best.reserveMonths !== null && (
+                  <Stat
+                    label="Réserve d’intercontrat"
+                    value={`${decimal(best.reserveMonths)} mois`}
+                    hint={`${euros(best.reserve)} : épargne de l’année + trésorerie reprise`}
+                  />
+                )}
+                <Stat
+                  label="Valeur finale"
+                  value={euros(best.value.total)}
+                  hint={(() => {
+                    const all = comparison.strategies[0]
+                    const d = best.value.total - all.value.total
+                    return best.key === 'ALL_PAID' || Math.abs(d) < 1
+                      ? 'Tout verser est le plus rentable'
+                      : `${d > 0 ? '+' : '−'} ${euros(Math.abs(d))} par rapport à tout verser`
+                  })()}
+                />
+              </SimpleGrid>
+              <Group justify="flex-end" mt="xs">
+                <Button variant="light" onClick={() => onTry(best.levers)}>
+                  Reprendre dans le scénario
+                </Button>
+              </Group>
+            </>
+          ) : (
+            <Alert color="orange" mt="md">
+              Aucun partage ne garde à la fois le revenu nécessaire et la réserve : baisse l’un des
+              deux.
+            </Alert>
+          )}
+          {eurl && (
+            <>
+              <Title order={5} mt="md">
+                Comparaison
+              </Title>
+              <Table mt={4} fz="sm">
+                <Table.Thead>
+                  <Table.Tr>
+                    <Table.Th>Stratégie</Table.Th>
+                    <Table.Th ta="right">Revenu net / mois</Table.Th>
+                    <Table.Th ta="right">Épargne / mois</Table.Th>
+                    <Table.Th ta="right">Laissé dans l’EURL</Table.Th>
+                    {comparison.reserveTarget > 0 && <Table.Th ta="right">Réserve</Table.Th>}
+                    <Table.Th ta="right">Allocations {year + 2}</Table.Th>
+                    <Table.Th ta="right">Valeur finale</Table.Th>
+                    <Table.Th />
                   </Table.Tr>
-                )
-              })}
-            </Table.Tbody>
-          </Table>
+                </Table.Thead>
+                <Table.Tbody>
+                  {comparison.strategies.map((x) => {
+                    const top = x.key === comparison.best
+                    const ok = x.enough && x.reserveOk
+                    return (
+                      <Table.Tr key={x.key} bg={top ? 'var(--mantine-color-teal-light)' : undefined}>
+                        <Table.Td>
+                          {STRATEGY[x.key]}
+                          {top && (
+                            <Badge ml={6} size="xs" color="teal">
+                              le plus rentable
+                            </Badge>
+                          )}
+                          {!ok && (
+                            <Text size="xs" c="orange">
+                              {!x.enough ? 'Revenu nécessaire non atteint' : 'Réserve non atteinte'}
+                            </Text>
+                          )}
+                        </Table.Td>
+                        <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
+                          {euros(x.income)}
+                        </Table.Td>
+                        <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
+                          {comparison.needMonthly > 0 ? euros(x.savings) : '—'}
+                        </Table.Td>
+                        <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
+                          {euros(x.levers.retainedProfit)}
+                        </Table.Td>
+                        {comparison.reserveTarget > 0 && (
+                          <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }} c={x.reserveOk ? undefined : 'orange'}>
+                            {decimal(x.reserveMonths ?? 0)} mois
+                          </Table.Td>
+                        )}
+                        <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
+                          {euros(x.value.allowances)}
+                        </Table.Td>
+                        <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
+                          <b>{euros(x.value.total)}</b>
+                          {!top && comparison.best && (
+                            <Text size="xs" c="red">
+                              − {euros(bestTotal - x.value.total)}
+                            </Text>
+                          )}
+                        </Table.Td>
+                        <Table.Td ta="right">
+                          <Button size="compact-xs" variant="subtle" onClick={() => onTry(x.levers)}>
+                            Reprendre
+                          </Button>
+                        </Table.Td>
+                      </Table.Tr>
+                    )
+                  })}
+                </Table.Tbody>
+              </Table>
+            </>
+          )}
           <Text size="xs" c="dimmed" mt={4}>
-            Valeur finale : ce que le foyer garde une fois tout sorti. C’est la somme de :
-            le disponible de l’année (le surplus placé sur une assurance vie compte pour sa valeur),
-            les allocations {year + 2}, le PER après l’impôt de sortie
-            ({Math.round(comparison.rates.retirement * 100)} %), et la trésorerie de l’EURL reprise
-            plus tard en rémunération (cotisations, puis impôt à{' '}
+            Sans revenu nécessaire, le revenu net mensuel est tout le disponible. Avec, le surplus
+            est de l’épargne personnelle. La réserve compte cette épargne de l’année et la trésorerie
+            de l’EURL telle que reprise plus tard. Valeur finale : ce que le foyer garde une fois
+            tout sorti. C’est la somme du disponible de l’année, des allocations {year + 2}, du PER
+            après l’impôt de sortie ({Math.round(comparison.rates.retirement * 100)} %), et de la
+            trésorerie reprise en rémunération (cotisations, puis impôt à{' '}
             {Math.round(comparison.rates.payout * 100)} %). Les rendements des placements ne sont
-            pas comptés. Les allocations de l’année de reprise ne sont pas comptées non plus : on
-            suppose ce jour-là des revenus bas.
+            pas comptés.
           </Text>
         </>
       )}

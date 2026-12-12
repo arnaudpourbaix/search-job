@@ -214,7 +214,7 @@ gardées dans le navigateur :
 
 - réduire l'impôt avec le PER ;
 - garder les allocations familiales au taux plein ;
-- constituer une réserve d'intercontrat de N mois ;
+- garder une réserve d'intercontrat de N mois de revenu nécessaire ;
 - garder un revenu nécessaire pour vivre (en euros par mois).
 
 **Optimiser** calcule alors une proposition à partir du foyer saisi :
@@ -222,26 +222,37 @@ gardées dans le navigateur :
 - **PER** : les versements sont complétés jusqu'au plafond disponible.
 - **Allocations au taux plein** : l'EURL garde le plus petit bénéfice qui ramène les
   ressources CAF sous le premier plafond.
-- **Réserve d'intercontrat** : l'EURL garde le bénéfice qui laisse, après IS, une trésorerie
-  couvrant N mois de la rémunération actuelle, cotisations comprises. Cette réserve est
-  versée en rémunération pendant l'intercontrat, quand l'impôt et les ressources CAF sont plus
-  bas.
-- Si ces deux objectifs sont cochés, le plus grand des deux bénéfices est retenu.
+- **Réserve d'intercontrat** : N mois de revenu nécessaire, constitués au choix par
+  l'**épargne personnelle** de l'année (le surplus au-delà du nécessaire, compté euro pour
+  euro) et par la **trésorerie de l'EURL**. Celle-ci compte pour ce qu'elle donnera une fois
+  versée en rémunération pendant l'intercontrat : après cotisations et impôt au taux de la
+  reprise. La réserve demande un revenu nécessaire.
 - **Revenu nécessaire** : tu reçois juste de quoi garder ce revenu net mensuel pour le
   foyer, et tout le reste est laissé dans l'EURL. Ce revenu compte l'impôt, le PER, les dons
   et les allocations perçues. Il passe avant les autres objectifs : s'il ne laisse pas assez
   de bénéfice pour eux, la proposition le dit. S'il est hors d'atteinte même en versant toute
   la marge, elle indique ce qui manque par mois.
 
-**Ce qui rapporte le plus au final** : sous la proposition, la page compare plusieurs
-stratégies, avec le PER de l'objectif coché :
+**Proposition** : la stratégie la plus rentable qui garde le revenu nécessaire et la réserve,
+présentée en chiffres simples :
 
-- tout te verser, le surplus étant placé sur une assurance vie personnelle ;
+- revenu net mensuel du foyer ;
+- épargne personnelle mensuelle ;
+- bénéfice laissé dans l'EURL et trésorerie après IS ;
+- PER ;
+- réserve couverte, en mois ;
+- valeur finale, comparée à « tout verser ».
+
+**Comparaison** : avec le PER de l'objectif coché, la page compare :
+
+- tout te verser, l'épargne allant sur une assurance vie personnelle ;
 - te verser le nécessaire et laisser le reste dans l'EURL ;
 - rester sous le plafond CAF ;
-- garder une réserve de N mois ;
 - le **meilleur dosage** : le bénéfice laissé dans l'EURL qui donne la plus grande valeur
-  finale, en gardant le revenu nécessaire s'il est fixé.
+  finale, en gardant le revenu nécessaire et la réserve.
+
+Pour chacune : revenu net et épargne par mois, bénéfice laissé, réserve, allocations et
+valeur finale. Une stratégie qui ne garde pas le nécessaire ou la réserve est signalée.
 
 La **valeur finale** est ce que le foyer garde une fois tout sorti. C'est la somme de quatre
 montants :
@@ -265,10 +276,10 @@ Pour 1 € de marge en plus, avec une tranche à 30 % et 46 % de cotisations :
 | Versé tout de suite, dans la zone du complément dégressif CAF | ≈ − 0,14 €, car il fait perdre 0,62 € d'allocations |
 | Laissé dans l'EURL et repris avec une tranche à 11 % | 0,85 ÷ 1,46 × 0,89 ≈ 0,52 € (0,46 € au-delà de 42 500 €, IS à 25 %) |
 
-Chaque choix est expliqué, y compris les objectifs sans effet (plafond inconnu, ressources
-déjà sous le plafond…), avec l'écart sur l'impôt, l'IS, les allocations, le disponible, ce
-qui est mis de côté et le bilan. **Reprendre dans le scénario** applique la proposition aux
-leviers, sans toucher aux dons ni aux enfants déjà saisis.
+Les objectifs sans effet sont expliqués : plafond inconnu, ressources déjà sous le plafond,
+réserve sans revenu nécessaire ou hors d'atteinte… **Reprendre dans le scénario** applique la
+proposition, ou une stratégie de la comparaison, aux leviers, sans toucher aux dons ni aux
+enfants déjà saisis.
 
 Le bouton **Repasser sous le plafond CAF** propose le bénéfice à laisser dans l'EURL pour
 ramener les ressources au plafond. C'est une estimation, que le calcul vérifie.

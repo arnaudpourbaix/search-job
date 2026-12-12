@@ -457,7 +457,10 @@ export type Goals = {
   per: boolean;
   /** Ramener les ressources CAF sous le premier plafond (bénéfice laissé dans l'EURL). */
   caf: boolean;
-  /** Mois d'intercontrat à couvrir par la trésorerie de l'EURL ; 0 : aucun. */
+  /**
+   * Mois d'intercontrat à couvrir, en mois de revenu nécessaire : par l'épargne personnelle
+   * de l'année et par la trésorerie de l'EURL (valeur une fois reprise) ; 0 : aucun.
+   */
   reserveMonths: number;
   /** Revenu net mensuel du foyer nécessaire pour vivre ; 0 : pas de contrainte. */
   needMonthly?: number;
@@ -475,7 +478,7 @@ export type OptimizationStep =
   | { key: 'CAF_OK' }
   | { key: 'CAF_UNKNOWN' }
   | { key: 'CAF_IMPOSSIBLE' }
-  | { key: 'RESERVE'; retained: number; treasury: number; target: number }
+  | { key: 'RESERVE_NO_NEED' }
   | { key: 'RESERVE_IMPOSSIBLE'; target: number }
   | { key: 'NOT_EURL' }
   | { key: 'NEED'; monthly: number; retained: number; treasury: number }
@@ -521,7 +524,7 @@ export function optimize(p: ProjectionInput, current: Levers, goals: Goals) {
   const eurl = p.selfEmployed === null;
   const maxRetained = Math.max(0, Math.floor(base.margin));
   let retained = current.retainedProfit;
-  if ((goals.caf || goals.reserveMonths > 0) && !eurl) steps.push({ key: 'NOT_EURL' });
+  if (goals.caf && !eurl) steps.push({ key: 'NOT_EURL' });
 
   if (goals.caf && eurl) {
     const tier1 = p.caf?.ceilings?.tier1;
@@ -538,19 +541,6 @@ export function optimize(p: ProjectionInput, current: Levers, goals: Goals) {
         retained = Math.max(retained, r);
         steps.push({ key: 'CAF', retained: r });
       }
-    }
-  }
-
-  if (goals.reserveMonths > 0 && eurl) {
-    // Coût mensuel de la rémunération actuelle pour la société, cotisations comprises.
-    const target = Math.round(
-      ((base.remuneration * (1 + p.socialRate)) / 12) * goals.reserveMonths,
-    );
-    const r = smallest(0, maxRetained, (v) => v - corporateTax(v) >= target);
-    if (r === null) steps.push({ key: 'RESERVE_IMPOSSIBLE', target });
-    else {
-      retained = Math.max(retained, r);
-      steps.push({ key: 'RESERVE', retained: r, treasury: r - corporateTax(r), target });
     }
   }
 
@@ -611,54 +601,89 @@ export function finalValue(
   };
 }
 
-export type StrategyKey = 'ALL_PAID' | 'NEED' | 'CAF' | 'RESERVE' | 'BEST';
+export type StrategyKey = 'ALL_PAID' | 'NEED' | 'CAF' | 'BEST';
 
 /**
- * Compare des stratégies de partage de la marge, PER selon l'objectif coché :
- * tout verser (surplus placé sur une assurance vie), verser le nécessaire, rester sous le
- * plafond CAF, garder une réserve, et le meilleur dosage du bénéfice laissé dans l'EURL
- * (valeur finale maximale, en gardant le revenu nécessaire s'il est fixé).
+ * Compare des partages de la marge, PER selon l'objectif coché : tout verser, verser le
+ * nécessaire (le reste dans l'EURL), rester sous le plafond CAF, et le meilleur dosage du
+ * bénéfice laissé dans l'EURL (valeur finale maximale).
+ *
+ * Avec un revenu nécessaire, chaque stratégie se lit en revenu net mensuel (le nécessaire)
+ * et épargne personnelle mensuelle (le surplus). La réserve d'intercontrat, en mois de
+ * revenu nécessaire, est couverte par l'épargne de l'année et par la trésorerie de l'EURL
+ * comptée pour sa valeur une fois reprise. Le meilleur dosage respecte le revenu
+ * nécessaire et la réserve.
  */
 export function compareStrategies(p: ProjectionInput, current: Levers, goals: Goals) {
   const rates = { payout: goals.payoutRate ?? 0.11, retirement: goals.retirementRate ?? 0.11 };
   const eurl = p.selfEmployed === null;
-  const withPer = goals.per ? optimize(p, current, { per: true, caf: false, reserveMonths: 0 }).levers : current;
+  const needMonthly = goals.needMonthly ?? 0;
+  const need = needMonthly * 12;
+  const target = need > 0 ? needMonthly * goals.reserveMonths : 0;
+  const o = optimize(p, current, { per: goals.per, caf: goals.caf, reserveMonths: 0, needMonthly });
+  const notes: OptimizationStep[] = o.steps.filter(
+    (x) => !['PER', 'CAF', 'NEED', 'NEED_LIMITS'].includes(x.key),
+  );
+  if (goals.reserveMonths > 0 && need <= 0) notes.push({ key: 'RESERVE_NO_NEED' });
+
+  const withPer = goals.per
+    ? optimize(p, current, { per: true, caf: false, reserveMonths: 0 }).levers
+    : current;
   const at = (retainedProfit: number) => {
     const levers = { ...withPer, retainedProfit };
     const projection = projectYear(p, levers);
-    return { levers, projection, value: finalValue(projection, p.socialRate, rates) };
+    const value = finalValue(projection, p.socialRate, rates);
+    const enough = need <= 0 || projection.available >= need - 0.5;
+    const savings = need > 0 ? Math.max(0, projection.available - need) : 0;
+    const reserve = savings + value.treasury;
+    return {
+      levers,
+      projection,
+      value,
+      /** Revenu net mensuel du foyer pour vivre (le nécessaire s'il est fixé et atteint). */
+      income: need > 0 && enough ? needMonthly : projection.available / 12,
+      /** Épargne personnelle mensuelle : le surplus au-delà du nécessaire. */
+      savings: savings / 12,
+      /** Réserve d'intercontrat : épargne de l'année + trésorerie reprise. */
+      reserve,
+      reserveMonths: needMonthly > 0 ? reserve / needMonthly : null,
+      enough,
+      reserveOk: target <= 0 || reserve >= target - 0.5,
+    };
   };
-  const out: ({ key: StrategyKey } & ReturnType<typeof at>)[] = [];
-  out.push({ key: 'ALL_PAID', ...at(0) });
-  if (!eurl) return { rates, strategies: out, best: 'ALL_PAID' as StrategyKey };
+  type Row = { key: StrategyKey } & ReturnType<typeof at>;
+  const out: Row[] = [{ key: 'ALL_PAID', ...at(0) }];
+  if (eurl) {
+    const only = (g: Partial<Goals>) =>
+      optimize(p, withPer, { per: false, caf: false, reserveMonths: 0, ...g }).levers
+        .retainedProfit;
+    if (need > 0) out.push({ key: 'NEED', ...at(only({ needMonthly })) });
+    if (goals.caf) out.push({ key: 'CAF', ...at(only({ caf: true })) });
 
-  const only = (g: Partial<Goals>) =>
-    optimize(p, withPer, { per: false, caf: false, reserveMonths: 0, ...g }).levers.retainedProfit;
-  const need = (goals.needMonthly ?? 0) * 12;
-  if (need > 0) out.push({ key: 'NEED', ...at(only({ needMonthly: goals.needMonthly })) });
-  if (goals.caf) out.push({ key: 'CAF', ...at(only({ caf: true })) });
-  if (goals.reserveMonths > 0) out.push({ key: 'RESERVE', ...at(only({ reserveMonths: goals.reserveMonths })) });
-
-  // Meilleur dosage : balayage par pas de 250 €, puis affinage autour du meilleur point.
-  const margin = Math.max(0, Math.floor(projectYear(p, withPer).margin));
-  const ok = (r: number) => need <= 0 || at(r).projection.available >= need;
-  let best = 0;
-  let bestValue = -Infinity;
-  const scan = (from: number, to: number, step: number) => {
-    for (let r = Math.max(0, from); r <= Math.min(margin, to); r += step) {
-      if (!ok(r)) continue;
-      const v = at(r).value.total;
-      if (v > bestValue + 0.5) {
-        bestValue = v;
-        best = r;
+    // Meilleur dosage parmi les partages qui respectent le nécessaire et la réserve :
+    // balayage par pas de 250 €, affinage, et points exacts des autres stratégies.
+    const margin = Math.max(0, Math.floor(projectYear(p, withPer).margin));
+    let best: number | null = null;
+    let bestValue = -Infinity;
+    const scan = (from: number, to: number, step: number) => {
+      for (let r = Math.max(0, from); r <= Math.min(margin, to); r += step) {
+        const x = at(r);
+        if (!x.enough || !x.reserveOk) continue;
+        if (x.value.total > bestValue + 0.5) {
+          bestValue = x.value.total;
+          best = r;
+        }
       }
-    }
-  };
-  scan(0, margin, 250);
-  scan(best - 250, best + 250, 10);
-  // Les points exacts des autres stratégies (seuils CAF, réserve…) sont candidats aussi.
-  for (const x of out) scan(x.levers.retainedProfit, x.levers.retainedProfit, 1);
-  out.push({ key: 'BEST', ...at(best) });
-  const top = out.reduce((a, b) => (b.value.total > a.value.total + 0.5 ? b : a));
-  return { rates, strategies: out, best: top.key };
+    };
+    scan(0, margin, 250);
+    if (best !== null) scan(best - 250, best + 250, 10);
+    for (const x of out) scan(x.levers.retainedProfit, x.levers.retainedProfit, 1);
+    if (best !== null) out.push({ key: 'BEST', ...at(best) });
+    else if (target > 0) notes.push({ key: 'RESERVE_IMPOSSIBLE', target });
+  }
+  const feasible = out.filter((x) => x.enough && x.reserveOk);
+  const top = feasible.length
+    ? feasible.reduce((a, b) => (b.value.total > a.value.total + 0.5 ? b : a)).key
+    : null;
+  return { rates, needMonthly, reserveTarget: target, notes, strategies: out, best: top };
 }

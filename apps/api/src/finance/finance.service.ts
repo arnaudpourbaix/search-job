@@ -864,6 +864,9 @@ export class FinanceService {
         const c = compareStrategies(input, currentLevers, goals);
         return {
           rates: c.rates,
+          needMonthly: c.needMonthly,
+          reserveTarget: round2(c.reserveTarget),
+          notes: c.notes,
           best: c.best,
           strategies: c.strategies.map((x) => ({
             key: x.key,
@@ -876,6 +879,12 @@ export class FinanceService {
               treasury: round2(x.value.treasury),
               total: round2(x.value.total),
             },
+            income: round2(x.income),
+            savings: round2(x.savings),
+            reserve: round2(x.reserve),
+            reserveMonths: x.reserveMonths === null ? null : Math.round(x.reserveMonths * 10) / 10,
+            enough: x.enough,
+            reserveOk: x.reserveOk,
           })),
         };
       })(),
