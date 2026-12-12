@@ -63,6 +63,7 @@ Pour l'année choisie :
 | Rémunération nette | marge ÷ (1 + taux de cotisations) : toute la marge est versée, ni IS ni dividendes ; en entreprise individuelle, le bénéfice déclaré |
 | Cotisations sociales | marge − rémunération nette |
 | Revenu du foyer | rémunération nette + revenus du conjoint |
+| Revenu net imposable | revenu du foyer − abattement de 10 % sur les salaires − versements PER : la ligne « Revenu imposable » de l'avis d'impôt de l'année suivante |
 | Impôt sur le revenu | voir ci-dessous |
 | Allocations familiales | perçues dans l'année, d'après les ressources de N − 2 (voir [Plafond CAF](#plafond-caf)) |
 | Revenu net | revenu du foyer − impôt + allocations familiales |

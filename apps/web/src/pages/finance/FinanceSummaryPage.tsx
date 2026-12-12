@@ -284,6 +284,20 @@ function IncomeCard({ s }: { s: FinanceSummary }) {
           />
           <Row label="Revenu du foyer avant impôt" value={household ? euros(s.householdIncome) : NA} strong />
           <Row
+            label="Revenu net imposable"
+            value={net ? euros(s.tax!.taxable) : NA}
+            strong
+            hint={
+              net && s.tax
+                ? `Après l’abattement de 10 % pour frais (${euros(s.tax.allowance)})` +
+                  (s.household!.perSelf + s.household!.perPartner
+                    ? ` et les versements PER (${euros(s.household!.perSelf + s.household!.perPartner)})`
+                    : '') +
+                  ` : ligne « Revenu imposable » de l’avis d’impôt ${s.year + 1}`
+                : undefined
+            }
+          />
+          <Row
             label={
               <>
                 Impôt sur les revenus {s.year}
@@ -296,16 +310,11 @@ function IncomeCard({ s }: { s: FinanceSummary }) {
             value={net ? `− ${euros(s.tax!.amount)}` : NA}
             hint={
               net && s.tax
-                ? `Imposable ${euros(s.tax.taxable)} (abattement ${euros(s.tax.allowance)}` +
-                  (s.household!.perSelf + s.household!.perPartner
-                    ? `, PER ${euros(s.household!.perSelf + s.household!.perPartner)}`
-                    : '') +
-                  ')' +
+                ? `${decimal(s.household!.taxParts)} parts` +
                   (s.tax.decote ? `, décote ${euros(s.tax.decote)} sur ${euros(s.tax.beforeDecote)}` : '') +
                   (s.tax.reductions
                     ? `, réductions ${euros(s.tax.reductions)} sur ${euros(s.tax.beforeReductions)}`
-                    : '') +
-                  `, ${decimal(s.household!.taxParts)} parts`
+                    : '')
                 : miss('TAX')
                   ? `Barème des revenus ${s.year} non saisi`
                   : 'Foyer, charges et cotisations nécessaires'
