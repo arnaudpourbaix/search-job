@@ -1,5 +1,6 @@
 import {
   cafCeilings,
+  cafMonthly,
   cafResources,
   easter,
   frenchHolidays,
@@ -99,6 +100,21 @@ describe('plafond CAF', () => {
     const max = maxRevenueUnder(81_752, o);
     const { net } = remuneration(max, charges, 0.46);
     expect(cafResources([net, 15_600], tax.allowance)).toBeCloseTo(81_752, 2);
+  });
+});
+
+describe('allocations familiales versées', () => {
+  const c = { tier1: 80_000, tier2: 106_000 };
+  it('suit les paliers', () => {
+    expect(cafMonthly(400, 80_000, c)).toEqual({ tier: 0, monthly: 400, supplement: 0 });
+    expect(cafMonthly(400, 90_000, c).monthly).toBe(200);
+    expect(cafMonthly(400, 120_000, c).monthly).toBe(100);
+  });
+  it('lisse le passage d’un plafond par le complément dégressif', () => {
+    // 1 200 € au-dessus : 400 − 100 = 300 € au lieu de 200 €.
+    expect(cafMonthly(400, 81_200, c)).toEqual({ tier: 1, monthly: 300, supplement: 100 });
+    // Au-delà du second plafond, le palier précédent est la moitié.
+    expect(cafMonthly(400, 106_600, c)).toEqual({ tier: 2, monthly: 150, supplement: 50 });
   });
 });
 

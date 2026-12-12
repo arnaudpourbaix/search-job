@@ -10,6 +10,7 @@ import { assertCompany } from '../common/ownership.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   cafCeilings,
+  cafMonthly,
   cafResources,
   frenchHolidays,
   incomeTax,
@@ -432,7 +433,9 @@ export class FinanceService {
             perDeduction: household.perDeduction,
           })
         : null;
-    const net = pay.net + partnerIncome - (tax?.tax ?? 0);
+    const allowances = await this.allowancesReceived(userId, year, household?.cafChildren ?? null);
+    const net =
+      pay.net + partnerIncome - (tax?.tax ?? 0) + (allowances.available ? allowances.annual : 0);
 
     // TJM de référence pour les jours restants : mission en cours, sinon la plus récente.
     const todayDate = parseDay(day);
@@ -470,6 +473,7 @@ export class FinanceService {
         decote: Math.round(tax.decote),
         amount: tax.tax,
       },
+      allowances,
       net: round2(net),
       netMonthly: round2(net / 12),
       caf: await this.caf(userId, year, {
@@ -528,6 +532,7 @@ export class FinanceService {
     // Taux plein, divisé par 2 entre les plafonds, par 4 au-delà.
     const full = ceilingsP.value.monthly ?? null;
     const monthly = (t: number) => round2(full! / [1, 2, 4][t]);
+    const estimate = full === null ? null : cafMonthly(full, resources, ceilings);
     return {
       allowanceYear,
       available: true as const,
@@ -553,6 +558,62 @@ export class FinanceService {
         full === null
           ? null
           : { year: ceilingsP.year, monthly: [monthly(0), monthly(1), monthly(2)] },
+      /** Montant mensuel attendu, complément dégressif compris. */
+      monthly: estimate && round2(estimate.monthly),
+      supplement: estimate && round2(estimate.supplement),
+    };
+  }
+
+  /** Rémunération nette du gérant sur une année, d'après le calendrier. */
+  private async remunerationOf(userId: number, year: number) {
+    const [days, chargesP, socialP] = await Promise.all([
+      this.days(userId, utcDay(year, 1, 1), utcDay(year, 12, 31)),
+      this.parameter(userId, 'CHARGES', year),
+      this.parameter(userId, 'SOCIAL', year),
+    ]);
+    const revenue = days.reduce((s, d) => s + (d.tjm ? d.presence * d.tjm : 0), 0);
+    const charges = (chargesP?.value.items ?? []).reduce((s, c) => s + c.amount, 0);
+    return remuneration(revenue, charges, socialP?.value.rate ?? 0).net;
+  }
+
+  /**
+   * Allocations familiales perçues dans l'année N : elles dépendent des ressources
+   * du foyer en N − 2, comparées aux plafonds de N, avec les enfants à charge en N.
+   * Non calculables tant que le foyer de N − 2 n'est pas saisi.
+   */
+  private async allowancesReceived(userId: number, year: number, children: number | null) {
+    const incomeYear = year - 2;
+    const [past, cafP, taxP] = await Promise.all([
+      this.prisma.household.findUnique({
+        where: { userId_year: { userId, year: incomeYear } },
+      }),
+      this.parameter(userId, 'CAF', year),
+      this.parameter(userId, 'TAX', incomeYear),
+    ]);
+    const missing = (reason: 'INCOME_YEAR' | 'CEILINGS' | 'AMOUNT' | 'TAX') => ({
+      incomeYear,
+      available: false as const,
+      reason,
+    });
+    if (!past) return missing('INCOME_YEAR');
+    const kids = children ?? past.cafChildren;
+    if (!cafP) return missing('CEILINGS');
+    const ceilings = cafCeilings(cafP.value, kids);
+    const base = { incomeYear, available: true as const, ceilingsYear: cafP.year, children: kids };
+    // Moins de 2 enfants à charge : pas d'allocations familiales.
+    if (!ceilings) return { ...base, resources: null, tier: null, monthly: 0, supplement: 0, annual: 0 };
+    if (cafP.value.monthly === null) return missing('AMOUNT');
+    if (!taxP) return missing('TAX');
+    const pastNet = await this.remunerationOf(userId, incomeYear);
+    const resources = cafResources([pastNet, past.partnerIncome], taxP.value.allowance);
+    const r = cafMonthly(cafP.value.monthly, resources, ceilings);
+    return {
+      ...base,
+      resources: round2(resources),
+      tier: r.tier,
+      monthly: round2(r.monthly),
+      supplement: round2(r.supplement),
+      annual: round2(r.monthly * 12),
     };
   }
 

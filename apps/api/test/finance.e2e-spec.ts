@@ -27,6 +27,18 @@ type Summary = {
   contributions: number;
   remuneration: number;
   tax: { amount: number; year: number } | null;
+  partnerIncome: number;
+  net: number;
+  allowances:
+    | { incomeYear: number; available: false; reason: string }
+    | {
+        incomeYear: number;
+        available: true;
+        resources: number | null;
+        tier: number | null;
+        monthly: number;
+        annual: number;
+      };
   caf:
     | { available: false; reason: string }
     | {
@@ -203,6 +215,29 @@ describe('Finances (e2e)', () => {
     // Entre les deux plafonds : allocations divisées par 2.
     expect(s.caf.tier).toBe(1);
     expect(s.caf.amounts?.monthly).toEqual([400, 200, 100]);
+  });
+
+  it('ajoute au net les allocations perçues, d’après les ressources de N − 2', async () => {
+    const base = await summary(2030);
+    if (!base.caf.available) throw new Error(base.caf.reason);
+
+    // Foyer 2029 non saisi : allocations 2031 non calculables, net sans elles.
+    const s2031 = await summary(2031);
+    expect(s2031.allowances).toEqual({ incomeYear: 2029, available: false, reason: 'INCOME_YEAR' });
+
+    // 2032 : ressources 2030, plafonds 2030 repris, 4 enfants.
+    const s = await summary(2032);
+    if (!s.allowances.available) throw new Error(s.allowances.reason);
+    expect(s.allowances.incomeYear).toBe(2030);
+    expect(s.allowances.resources).toBe(base.caf.resources);
+    expect(s.allowances.tier).toBe(base.caf.tier);
+    expect(s.allowances.monthly).toBeGreaterThanOrEqual(200);
+    expect(s.allowances.monthly).toBeLessThanOrEqual(400);
+    expect(s.allowances.annual).toBeCloseTo(s.allowances.monthly * 12, 1);
+    expect(s.net).toBeCloseTo(
+      s.remuneration + s.partnerIncome - (s.tax?.amount ?? 0) + s.allowances.annual,
+      1,
+    );
   });
 
   it('signale les valeurs annuelles à saisir et le plafond CAF de l’année en cours', async () => {

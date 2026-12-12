@@ -111,6 +111,24 @@ export type FinanceSummary = {
     decote: number
     amount: number
   } | null
+  /** Allocations familiales perçues dans l'année, d'après les ressources de N − 2. */
+  allowances:
+    | {
+        incomeYear: number
+        available: false
+        reason: 'INCOME_YEAR' | 'CEILINGS' | 'AMOUNT' | 'TAX'
+      }
+    | {
+        incomeYear: number
+        available: true
+        ceilingsYear: number
+        children: number
+        resources: number | null
+        tier: number | null
+        monthly: number
+        supplement: number
+        annual: number
+      }
   net: number
   netMonthly: number
   caf:
@@ -134,6 +152,9 @@ export type FinanceSummary = {
         tjm: number | null
         daysMargin: number | null
         amounts: { year: number; monthly: Triple } | null
+        /** Montant mensuel attendu, complément dégressif compris. */
+        monthly: number | null
+        supplement: number | null
       }
 }
 

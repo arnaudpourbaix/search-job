@@ -60,7 +60,8 @@ Pour l'année choisie :
 | Cotisations sociales | marge − rémunération nette |
 | Revenu du foyer | rémunération nette + revenus du conjoint |
 | Impôt sur le revenu | voir ci-dessous |
-| Revenu net | revenu du foyer − impôt |
+| Allocations familiales | perçues dans l'année, d'après les ressources de N − 2 (voir [Plafond CAF](#plafond-caf)) |
+| Revenu net | revenu du foyer − impôt + allocations familiales |
 
 Les **charges** se saisissent hors TVA récupérable (l'EURL facture la TVA et récupère celle de
 ses achats) : HT pour les factures avec TVA (Hiway, expert-comptable, matériel, logiciels),
@@ -109,6 +110,22 @@ connu (signalé ; il sera revalorisé, ce qui laisse une petite marge).
   deux plafonds, elles sont divisées par 2, au-delà par 4. La synthèse affiche l'allocation
   selon la tranche des ressources projetées, et la perte annuelle si le premier plafond est
   franchi.
+- **Complément dégressif** : juste au-dessus d'un plafond, la baisse est lissée. Le foyer touche
+  le montant du palier précédent diminué d'un douzième du dépassement, sans descendre sous celui
+  de son palier. Exemple pour 400 € à taux plein : 1 200 € au-dessus du premier plafond donnent
+  400 − 100 = 300 € par mois au lieu de 200 €.
+
+### Allocations perçues dans le revenu net
+
+Les allocations de l'année N (non imposables) s'ajoutent au revenu net du foyer. Elles se
+calculent avec les mêmes règles, sur les **ressources de N − 2** : rémunération du gérant
+d'après le calendrier de N − 2, et revenus du conjoint du **foyer N − 2**, comparés aux plafonds
+et au montant à taux plein de N, avec les enfants à charge du foyer de N.
+
+Tant que le **foyer de N − 2** n'est pas saisi, la ligne affiche **N/A** et le revenu net est
+calculé sans les allocations. Elle l'affiche aussi sans plafonds ni montant à taux plein. Si
+l'activité de N − 2 n'est pas dans le calendrier (avant le passage en EURL par exemple), la
+rémunération comptée pour cette année est nulle : le calcul suppose que le calendrier est complet.
 
 ## Paramètres annuels
 

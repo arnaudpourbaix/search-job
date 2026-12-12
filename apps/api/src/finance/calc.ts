@@ -137,6 +137,22 @@ export function cafCeilings(c: CafValue, children: number) {
 }
 
 /**
+ * Allocations familiales mensuelles pour des ressources : taux plein jusqu'au
+ * premier plafond, moitié jusqu'au second, quart au-delà. Juste au-dessus d'un
+ * plafond, le complément dégressif lisse la baisse : le foyer touche le montant
+ * du palier précédent diminué d'un douzième du dépassement, sans descendre sous
+ * celui de son palier.
+ */
+export function cafMonthly(full: number, resources: number, c: { tier1: number; tier2: number }) {
+  const levels = [full, full / 2, full / 4];
+  const tier = resources <= c.tier1 ? 0 : resources <= c.tier2 ? 1 : 2;
+  if (tier === 0) return { tier, monthly: full, supplement: 0 };
+  const excess = resources - (tier === 1 ? c.tier1 : c.tier2);
+  const monthly = Math.max(levels[tier], levels[tier - 1] - excess / 12);
+  return { tier, monthly, supplement: monthly - levels[tier] };
+}
+
+/**
  * Chiffre d'affaires annuel maximal pour que les ressources CAF du foyer restent
  * sous le plafond (recherche par dichotomie sur la rémunération du gérant).
  */

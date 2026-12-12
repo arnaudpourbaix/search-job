@@ -112,7 +112,8 @@ function CafCard({ s }: { s: FinanceSummary }) {
       </Text>
       {caf.amounts && (
         <Text size="sm" mt={4}>
-          Allocations ({caf.children} enfants) : {euros(caf.amounts.monthly[caf.tier])} par mois
+          Allocations ({caf.children} enfants) : {euros(caf.monthly!)} par mois
+          {caf.supplement ? ` (complément dégressif de ${euros(caf.supplement)} compris)` : ''}
           {caf.tier > 0
             ? `, au lieu de ${euros(caf.amounts.monthly[0])}`
             : lost
@@ -174,6 +175,41 @@ const provisional = (used: number | null, expected: number) =>
     </Tooltip>
   ) : null
 
+const ALLOWANCES_MISSING = {
+  INCOME_YEAR: (y: number) => `Foyer ${y} non saisi : les allocations dépendent des revenus de ${y}`,
+  CEILINGS: () => 'Allocations familiales à saisir dans les paramètres',
+  AMOUNT: () => 'Montant mensuel à taux plein à saisir dans les paramètres',
+  TAX: () => 'Barème de l’impôt à saisir (abattement pour frais professionnels)',
+}
+const TIERS = ['taux plein', 'moitié', 'quart']
+
+/** Allocations familiales perçues dans l'année, calculées sur les ressources de N − 2. */
+function AllowancesRow({ s }: { s: FinanceSummary }) {
+  const a = s.allowances
+  if (!a.available) {
+    return (
+      <Row
+        label="Allocations familiales"
+        value={<Text span c="dimmed" size="sm">N/A</Text>}
+        hint={ALLOWANCES_MISSING[a.reason](a.incomeYear)}
+      />
+    )
+  }
+  return (
+    <Row
+      label={<>Allocations familiales{provisional(a.ceilingsYear, s.year)}</>}
+      value={`+ ${euros(a.annual)}`}
+      hint={
+        a.tier === null
+          ? `Moins de 2 enfants à charge : pas d’allocations`
+          : `${euros(a.monthly)} par mois (${TIERS[a.tier]}` +
+            (a.supplement ? `, complément dégressif ${euros(a.supplement)}` : '') +
+            `), ressources ${a.incomeYear} : ${euros(a.resources!)}`
+      }
+    />
+  )
+}
+
 function IncomeCard({ s }: { s: FinanceSummary }) {
   return (
     <Card withBorder>
@@ -221,6 +257,7 @@ function IncomeCard({ s }: { s: FinanceSummary }) {
                 : 'Foyer à renseigner dans les paramètres'
             }
           />
+          <AllowancesRow s={s} />
           <Row label="Revenu net du foyer" value={euros(s.net)} strong />
           <Row label="Par mois" value={euros(s.netMonthly)} strong />
         </Table.Tbody>
