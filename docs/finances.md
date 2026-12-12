@@ -214,7 +214,7 @@ gardées dans le navigateur :
 
 - réduire l'impôt avec le PER ;
 - garder les allocations familiales au taux plein ;
-- garder une réserve d'intercontrat de N mois de revenu nécessaire ;
+- garder une réserve d'intercontrat de N mois ;
 - garder un revenu nécessaire pour vivre (en euros par mois).
 
 **Optimiser** calcule alors une proposition à partir du foyer saisi :
@@ -226,7 +226,11 @@ gardées dans le navigateur :
   l'**épargne personnelle** de l'année (le surplus au-delà du nécessaire, compté euro pour
   euro) et par la **trésorerie de l'EURL**. Celle-ci compte pour ce qu'elle donnera une fois
   versée en rémunération pendant l'intercontrat : après cotisations et impôt au taux de la
-  reprise. La réserve demande un revenu nécessaire.
+  reprise. La réserve demande un revenu nécessaire. Sa durée se compte sur **ce qui manque**
+  chaque mois pendant l'intercontrat : le salaire du conjoint et les allocations (calculées
+  sur N − 2) continuent. Par exemple, avec 6 000 € nécessaires, 2 000 € de salaire du
+  conjoint et 771 € d'allocations, il manque 3 229 € par mois : 40 000 € de réserve couvrent
+  environ 12 mois.
 - **Revenu nécessaire** : tu reçois juste de quoi garder ce revenu net mensuel pour le
   foyer, et tout le reste est laissé dans l'EURL. Ce revenu compte l'impôt, le PER, les dons
   et les allocations perçues. Il passe avant les autres objectifs : s'il ne laisse pas assez

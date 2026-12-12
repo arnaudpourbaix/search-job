@@ -458,8 +458,9 @@ export type Goals = {
   /** Ramener les ressources CAF sous le premier plafond (bénéfice laissé dans l'EURL). */
   caf: boolean;
   /**
-   * Mois d'intercontrat à couvrir, en mois de revenu nécessaire : par l'épargne personnelle
-   * de l'année et par la trésorerie de l'EURL (valeur une fois reprise) ; 0 : aucun.
+   * Mois d'intercontrat à couvrir, sur la base de ce qui manque chaque mois au revenu
+   * nécessaire une fois le salaire du conjoint et les allocations comptés : par l'épargne
+   * personnelle de l'année et par la trésorerie de l'EURL (valeur une fois reprise) ; 0 : aucun.
    */
   reserveMonths: number;
   /** Revenu net mensuel du foyer nécessaire pour vivre ; 0 : pas de contrainte. */
@@ -619,7 +620,10 @@ export function compareStrategies(p: ProjectionInput, current: Levers, goals: Go
   const eurl = p.selfEmployed === null;
   const needMonthly = goals.needMonthly ?? 0;
   const need = needMonthly * 12;
-  const target = need > 0 ? needMonthly * goals.reserveMonths : 0;
+  // Pendant l'intercontrat, le salaire du conjoint et les allocations (ressources de N − 2)
+  // continuent : la réserve ne couvre que ce qui manque pour atteindre le nécessaire.
+  const gap = Math.max(0, needMonthly - p.partnerIncome / 12 - (p.received ?? 0) / 12);
+  const target = need > 0 ? gap * goals.reserveMonths : 0;
   const o = optimize(p, current, { per: goals.per, caf: goals.caf, reserveMonths: 0, needMonthly });
   const notes: OptimizationStep[] = o.steps.filter(
     (x) => !['PER', 'CAF', 'NEED', 'NEED_LIMITS'].includes(x.key),
@@ -646,7 +650,8 @@ export function compareStrategies(p: ProjectionInput, current: Levers, goals: Go
       savings: savings / 12,
       /** Réserve d'intercontrat : épargne de l'année + trésorerie reprise. */
       reserve,
-      reserveMonths: needMonthly > 0 ? reserve / needMonthly : null,
+      /** Durée couverte : réserve ÷ ce qui manque chaque mois ; null sans nécessaire ou sans manque. */
+      reserveMonths: needMonthly > 0 && gap > 0 ? reserve / gap : null,
       enough,
       reserveOk: target <= 0 || reserve >= target - 0.5,
     };
@@ -685,5 +690,14 @@ export function compareStrategies(p: ProjectionInput, current: Levers, goals: Go
   const top = feasible.length
     ? feasible.reduce((a, b) => (b.value.total > a.value.total + 0.5 ? b : a)).key
     : null;
-  return { rates, needMonthly, reserveTarget: target, notes, strategies: out, best: top };
+  return {
+    rates,
+    needMonthly,
+    /** Ce qui manque chaque mois pendant l'intercontrat (nécessaire − conjoint − allocations). */
+    reserveGap: gap,
+    reserveTarget: target,
+    notes,
+    strategies: out,
+    best: top,
+  };
 }

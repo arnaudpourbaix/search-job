@@ -319,7 +319,9 @@ export type Simulation =
       comparison: {
         rates: { payout: number; retirement: number }
         needMonthly: number
-        /** Réserve d'intercontrat visée (mois × revenu nécessaire) ; 0 : aucune. */
+        /** Ce qui manque chaque mois pendant l'intercontrat (nécessaire − conjoint − allocations). */
+        reserveGap: number
+        /** Réserve d'intercontrat visée (mois × ce qui manque) ; 0 : aucune. */
         reserveTarget: number
         notes: OptimizationStep[]
         /** Stratégie la plus rentable qui respecte le nécessaire et la réserve ; null : aucune. */

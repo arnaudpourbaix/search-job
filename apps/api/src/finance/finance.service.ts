@@ -865,6 +865,7 @@ export class FinanceService {
         return {
           rates: c.rates,
           needMonthly: c.needMonthly,
+          reserveGap: round2(c.reserveGap),
           reserveTarget: round2(c.reserveTarget),
           notes: c.notes,
           best: c.best,

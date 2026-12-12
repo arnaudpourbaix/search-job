@@ -296,7 +296,7 @@ function GoalsCard({
             max={24}
             allowDecimal={false}
           />
-          <Text size="sm">mois de revenu nécessaire</Text>
+          <Text size="sm">mois</Text>
         </Group>
         <Group gap="sm" align="center">
           <Checkbox
@@ -380,7 +380,7 @@ function GoalsCard({
                   <Stat
                     label="Réserve d’intercontrat"
                     value={`${decimal(best.reserveMonths)} mois`}
-                    hint={`${euros(best.reserve)} : épargne de l’année + trésorerie reprise`}
+                    hint={`${euros(best.reserve)} mis de côté dans l’année, pour ${euros(comparison.reserveGap)} à compléter par mois`}
                   />
                 )}
                 <Stat
@@ -484,7 +484,9 @@ function GoalsCard({
           <Text size="xs" c="dimmed" mt={4}>
             Sans revenu nécessaire, le revenu net mensuel est tout le disponible. Avec, le surplus
             est de l’épargne personnelle. La réserve compte cette épargne de l’année et la trésorerie
-            de l’EURL telle que reprise plus tard. Valeur finale : ce que le foyer garde une fois
+            de l’EURL telle que reprise plus tard. Sa durée se calcule sur ce qui manque chaque mois
+            pendant l’intercontrat : {euros(comparison.needMonthly)} nécessaires, moins le salaire du
+            conjoint et les allocations, qui continuent, soit {euros(comparison.reserveGap)} par mois. Valeur finale : ce que le foyer garde une fois
             tout sorti. C’est la somme du disponible de l’année, des allocations {year + 2}, du PER
             après l’impôt de sortie ({Math.round(comparison.rates.retirement * 100)} %), et de la
             trésorerie reprise en rémunération (cotisations, puis impôt à{' '}

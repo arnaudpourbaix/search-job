@@ -296,7 +296,7 @@ describe('Finances (e2e)', () => {
       .post('/finance/simulation')
       .send({ year: 2030, ...levers, goals: { per: false, caf: false, reserveMonths: 3, needMonthly: 3_000 } })
       .expect(200);
-    expect(opt.comparison.reserveTarget).toBe(9_000);
+    expect(opt.comparison.reserveTarget).toBeCloseTo(opt.comparison.reserveGap * 3, 1);
     expect(opt.comparison.strategies.map((x: { key: string }) => x.key)).toEqual([
       'ALL_PAID',
       'NEED',

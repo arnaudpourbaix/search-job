@@ -337,7 +337,9 @@ describe('optimisation', () => {
 
   it('donne le revenu net et l’épargne mensuels, la réserve venant de l’épargne ou de l’EURL', () => {
     const c = compareStrategies(p, none, { per: false, caf: false, reserveMonths: 6, needMonthly: 4_000 });
-    expect(c.reserveTarget).toBe(24_000);
+    // Conjoint 20 000 € par an : il manque 4 000 − 1 666,67 € par mois, sur 6 mois.
+    expect(c.reserveGap).toBeCloseTo(4_000 - 20_000 / 12, 6);
+    expect(c.reserveTarget).toBeCloseTo(c.reserveGap * 6, 6);
     const all = c.strategies[0];
     expect(all.income).toBe(4_000);
     expect(all.savings).toBeCloseTo(all.projection.available / 12 - 4_000, 6);
@@ -345,7 +347,8 @@ describe('optimisation', () => {
     expect(all.reserve).toBeCloseTo(all.savings * 12, 6);
     const best = c.strategies.find((x) => x.key === 'BEST')!;
     expect(best.enough && best.reserveOk).toBe(true);
-    expect(best.reserve).toBeGreaterThanOrEqual(24_000 - 1);
+    expect(best.reserve).toBeGreaterThanOrEqual(c.reserveTarget - 1);
+    expect(best.reserveMonths).toBeCloseTo(best.reserve / c.reserveGap, 6);
     expect(best.projection.available).toBeGreaterThanOrEqual(48_000 - 1);
   });
 
