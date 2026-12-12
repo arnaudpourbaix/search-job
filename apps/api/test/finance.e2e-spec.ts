@@ -24,6 +24,7 @@ type Summary = {
   };
   charges: { total: number; year: number };
   margin: number;
+  retained: number;
   contributions: number;
   remuneration: number;
   tax: { amount: number; year: number } | null;
@@ -66,6 +67,8 @@ const HOUSEHOLD = {
   perPartner: 0,
   selfEmployedIncome: null,
   taxReductions: 0,
+  perCeiling: null,
+  retainedProfit: 0,
 };
 
 describe('Finances (e2e)', () => {
@@ -257,6 +260,38 @@ describe('Finances (e2e)', () => {
       s.remuneration + s.partnerIncome - (s.tax?.amount ?? 0) + s.allowances.annual,
       1,
     );
+  });
+
+  it('simule les leviers d’optimisation sans toucher au foyer', async () => {
+    const levers = {
+      perSelf: 5_000,
+      perPartner: 0,
+      retainedProfit: 20_000,
+      otherReductions: 0,
+      donations: 0,
+      donationsAid: 0,
+      college: 1,
+      highSchool: 0,
+      higherEducation: 0,
+      homeHelp: 0,
+      childcare: 0,
+      childcareKids: 0,
+    };
+    const { body } = await http()
+      .post('/finance/simulation')
+      .send({ year: 2030, ...levers })
+      .expect(200);
+    expect(body.available).toBe(true);
+    expect(body.current.retained).toBe(0);
+    expect(body.scenario.corporateTax).toBe(3_000);
+    expect(body.scenario.taxable).toBeLessThan(body.current.taxable);
+    expect(body.scenario.cafResources).toBeLessThan(body.current.cafResources);
+    expect(body.scenario.breaks.schooling).toBe(61);
+    // Le foyer n'a pas changé.
+    const s = await summary(2030);
+    expect(s.retained).toBe(0);
+
+    await http().post('/finance/simulation').send({ year: 2030 }).expect(400);
   });
 
   it('signale les valeurs annuelles à saisir et le plafond CAF de l’année en cours', async () => {

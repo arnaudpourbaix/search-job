@@ -949,6 +949,24 @@ function HouseholdModal({ household, onClose }: { household: Household; onClose:
             « plafond épargne retraite » indiqué sur l’avis. Sans effet sur les ressources CAF.
           </Text>
         </div>
+        <NumberInput
+          label="Plafond PER disponible du foyer"
+          description={`« Plafond pour les cotisations versées en ${h.year} » de l’avis d’impôt ${h.year} (revenus ${h.year - 1}), toi et conjoint additionnés. Vide : inconnu, la page Optimisation ne contrôle pas le plafond.`}
+          value={h.perCeiling ?? ''}
+          onChange={(v) => set({ perCeiling: v === '' ? null : num(v) })}
+          min={0}
+          allowNegative={false}
+          thousandSeparator=" "
+          suffix=" €"
+        />
+        {h.selfEmployedIncome === null && (
+          <Amount
+            label="Bénéfice laissé dans l’EURL"
+            description="Part de la marge non versée en rémunération (bénéfice avant IS) : ni cotisations ni impôt sur le revenu, mais l’impôt sur les sociétés (15 % jusqu’à 42 500 €). 0 : toute la marge est versée, IS nul."
+            value={h.retainedProfit}
+            onChange={(retainedProfit) => set({ retainedProfit })}
+          />
+        )}
         <Amount
           label="Réductions et crédits d’impôt"
           description={`Dons, frais de scolarité, emploi à domicile… : « Total des réductions d’impôt » de l’avis ${h.year + 1}, ou estimation. Retirés de l’impôt après décote, sans le rendre négatif.`}
@@ -980,6 +998,8 @@ const EMPTY_HOUSEHOLD: Omit<Household, 'year'> = {
   perPartner: 0,
   selfEmployedIncome: null,
   taxReductions: 0,
+  perCeiling: null,
+  retainedProfit: 0,
 }
 
 function HouseholdCard({ households, year }: { households: Household[]; year: number }) {
@@ -1026,6 +1046,10 @@ function HouseholdCard({ households, year }: { households: Household[]; year: nu
             ['Enfants à charge (CAF)', h.cafChildren],
             ['Salaire net imposable du conjoint', euros(h.partnerIncome)],
             ['PER retenu', `toi ${euros(h.perSelf)} · conjoint ${euros(h.perPartner)}`],
+            ['Plafond PER disponible', h.perCeiling == null ? 'non saisi' : euros(h.perCeiling)],
+            ...(h.selfEmployedIncome === null
+              ? [['Bénéfice laissé dans l’EURL', euros(h.retainedProfit ?? 0)] as [string, ReactNode]]
+              : []),
             ['Réductions et crédits d’impôt', euros(h.taxReductions ?? 0)],
           ]}
         />

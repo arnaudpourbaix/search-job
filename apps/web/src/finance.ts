@@ -52,6 +52,10 @@ export type Household = {
   selfEmployedIncome: number | null
   /** Réductions et crédits d'impôt (dons, scolarité…). */
   taxReductions: number
+  /** Plafond PER disponible du foyer (avis d'impôt de l'année) ; null : inconnu. */
+  perCeiling: number | null
+  /** EURL : bénéfice laissé dans la société (avant IS), non versé. */
+  retainedProfit: number
 }
 
 export type TaxValue = {
@@ -107,6 +111,10 @@ export type FinanceSummary = {
   charges: { year: number | null; items: { label: string; amount: number }[]; total: number }
   social: { year: number | null; rate: number }
   margin: number
+  /** Bénéfice laissé dans l'EURL, son IS et la trésorerie qui reste. */
+  retained: number
+  corporateTax: number
+  treasury: number
   contributions: number
   remuneration: number
   /** Année en entreprise individuelle : remuneration est le bénéfice déclaré. */
@@ -170,7 +178,24 @@ export type FinanceSummary = {
         /** Montant mensuel attendu, complément dégressif compris. */
         monthly: number | null
         supplement: number | null
+        /** Bilan pour le foyer de dépasser le premier plafond (EURL uniquement). */
+        tradeoff: {
+          ceiling: CafPoint
+          worst: CafPoint
+          current: CafPoint
+          /** Chiffre d'affaires à partir duquel dépasser redevient rentable. */
+          breakEven: number | null
+        } | null
       }
+}
+
+/** Revenu du foyer pour un chiffre d'affaires, allocations de N + 2 comprises. */
+export type CafPoint = {
+  revenue: number
+  remuneration: number
+  tax: number
+  allowances: number
+  net: number
 }
 
 export type Cra = {
@@ -216,6 +241,102 @@ export const useFinanceSummary = (year: number) =>
     queryKey: [...KEY, 'summary', year],
     queryFn: () => api.get<FinanceSummary>(`/finance/summary?year=${year}`),
   })
+
+/** Leviers d'un scénario d'optimisation (montants annuels). */
+export type Levers = {
+  perSelf: number
+  perPartner: number
+  retainedProfit: number
+  otherReductions: number
+  donations: number
+  donationsAid: number
+  college: number
+  highSchool: number
+  higherEducation: number
+  homeHelp: number
+  childcare: number
+  childcareKids: number
+}
+
+export type Projection = {
+  margin: number
+  retained: number
+  corporateTax: number
+  treasury: number
+  remuneration: number
+  contributions: number
+  per: number
+  perDeduction: number
+  perOverCeiling: number
+  taxable: number
+  breaks: {
+    donations: number
+    schooling: number
+    homeHelp: number
+    childcare: number
+    reductions: number
+    credits: number
+  }
+  reductions: number
+  credits: number
+  incomeTax: number
+  cafResources: number
+  /** Allocations de N + 2 par an ; null sans montant à taux plein saisi. */
+  allowances: number | null
+  spending: number
+  available: number
+  wealth: number
+}
+
+export type Simulation =
+  | {
+      year: number
+      available: false
+      missing: ('HOUSEHOLD' | 'TAX' | 'CHARGES' | 'SOCIAL')[]
+    }
+  | {
+      year: number
+      available: true
+      eurl: boolean
+      revenue: number
+      allowanceYear: number
+      ceilingsYear: number | null
+      cafTier1: number | null
+      perCeiling: number | null
+      currentLevers: Levers
+      current: Projection
+      scenario: Projection
+    }
+
+export const useSimulation = (year: number, levers: Levers | null) =>
+  useQuery({
+    queryKey: [...KEY, 'simulation', year, levers],
+    queryFn: () => api.post<Simulation>('/finance/simulation', { year, ...(levers ?? {}) }),
+    enabled: levers !== null,
+    placeholderData: (prev) => prev,
+  })
+
+/** Situation de l'année seule (leviers du foyer), pour initialiser le scénario. */
+export const useSimulationBase = (year: number) =>
+  useQuery({
+    queryKey: [...KEY, 'simulation-base', year],
+    queryFn: () => api.post<Simulation>('/finance/simulation', { year, ...NO_LEVERS }),
+  })
+
+export const NO_LEVERS: Levers = {
+  perSelf: 0,
+  perPartner: 0,
+  retainedProfit: 0,
+  otherReductions: 0,
+  donations: 0,
+  donationsAid: 0,
+  college: 0,
+  highSchool: 0,
+  higherEducation: 0,
+  homeHelp: 0,
+  childcare: 0,
+  childcareKids: 0,
+}
 
 export const useCalendar = (year: number) =>
   useQuery({

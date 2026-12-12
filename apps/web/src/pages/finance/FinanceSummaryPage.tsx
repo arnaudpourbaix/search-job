@@ -23,6 +23,7 @@ import {
   euros,
   percent,
   useFinanceSummary,
+  type CafPoint,
   type CafStatus,
   type FinanceSummary,
 } from '../../finance.ts'
@@ -132,6 +133,9 @@ function CafCard({ s }: { s: FinanceSummary }) {
           .
         </Text>
       )}
+      {caf.tradeoff && (
+        <Tradeoff t={caf.tradeoff} allowanceYear={caf.allowanceYear} tjm={caf.tjm} year={s.year} />
+      )}
       <Text size="xs" c="dimmed" mt="sm">
         Plafond {caf.ceilingsYear} pour {caf.children} enfants
         {caf.ceilingsYear < caf.allowanceYear &&
@@ -140,6 +144,93 @@ function CafCard({ s }: { s: FinanceSummary }) {
         après l’abattement pour frais professionnels.
       </Text>
     </Card>
+  )
+}
+
+/** Bilan du dépassement du premier plafond : revenu du foyer au plafond, à la perte maximale et pour l'année. */
+function Tradeoff({
+  t,
+  allowanceYear,
+  tjm,
+  year,
+}: {
+  t: { ceiling: CafPoint; worst: CafPoint; current: CafPoint; breakEven: number | null }
+  allowanceYear: number
+  tjm: number | null
+  year: number
+}) {
+  const cols: { label: string; p: CafPoint }[] = [
+    { label: 'Au plafond', p: t.ceiling },
+    ...(t.breakEven !== null ? [{ label: 'Perte maximale', p: t.worst }] : []),
+    { label: `Ton année ${year}`, p: t.current },
+  ]
+  const diff = (p: CafPoint) => {
+    const d = Math.round(p.net - t.ceiling.net)
+    return d === 0 ? '—' : `${d > 0 ? '+ ' : '− '}${euros(Math.abs(d))}`
+  }
+  const loss = Math.round(t.ceiling.net - t.worst.net)
+  const days = (revenue: number) =>
+    tjm ? `, soit ${decimal(Math.ceil(((revenue - t.ceiling.revenue) / tjm) * 2) / 2)} jours de plus qu’au plafond à ${euros(tjm)}` : ''
+  const lines: { label: string; value: (p: CafPoint) => string; strong?: boolean }[] = [
+    { label: 'Chiffre d’affaires', value: (p) => euros(p.revenue) },
+    { label: 'Rémunération nette', value: (p) => euros(p.remuneration) },
+    { label: `Impôt sur les revenus ${year}`, value: (p) => `− ${euros(p.tax)}` },
+    { label: `Allocations ${allowanceYear} (par an)`, value: (p) => `+ ${euros(p.allowances)}` },
+    { label: 'Revenu du foyer', value: (p) => euros(p.net), strong: true },
+    { label: 'Écart avec le plafond', value: diff, strong: true },
+  ]
+  return (
+    <>
+      <Title order={5} mt="lg">
+        Dépasser le plafond : combien ça rapporte ?
+      </Title>
+      <Table mt={4} fz="sm">
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th />
+            {cols.map((c) => (
+              <Table.Th key={c.label} ta="right">
+                {c.label}
+              </Table.Th>
+            ))}
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {lines.map((l) => (
+            <Table.Tr key={l.label}>
+              <Table.Td fw={l.strong ? 700 : undefined}>{l.label}</Table.Td>
+              {cols.map((c) => (
+                <Table.Td key={c.label} ta="right" fw={l.strong ? 700 : undefined} style={{ whiteSpace: 'nowrap' }}>
+                  {l.value(c.p)}
+                </Table.Td>
+              ))}
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+      <Text size="sm" mt="xs">
+        {t.breakEven === null ? (
+          <>
+            Le complément dégressif compense : dépasser le plafond ne fait pas baisser le revenu
+            du foyer.
+          </>
+        ) : (
+          <>
+            Entre <b>{euros(t.ceiling.revenue)}</b> et <b>{euros(t.breakEven)}</b> de chiffre
+            d’affaires, le foyer gagne moins qu’au plafond (jusqu’à <b>{euros(loss)}</b> de moins
+            par an, à {euros(t.worst.revenue)}). Dépasser n’est rentable qu’au-delà de{' '}
+            <b>{euros(t.breakEven)}</b>
+            {days(t.breakEven)}.
+          </>
+        )}
+      </Text>
+      <Text size="xs" c="dimmed" mt={4}>
+        Revenu du foyer : rémunération + conjoint − impôt {year} + allocations {allowanceYear},
+        perçues deux ans plus tard. Juste au-dessus du plafond, le complément dégressif retire
+        1 € d’allocations par euro de ressources, jusqu’à la moitié du taux plein. Le PER baisse
+        l’impôt, pas les ressources retenues par la CAF.
+      </Text>
+    </>
   )
 }
 
@@ -265,6 +356,13 @@ function IncomeCard({ s }: { s: FinanceSummary }) {
             }
           />
           <Row label="Marge" value={miss('CHARGES') ? NA : euros(s.margin)} strong />
+          {s.retained > 0 && (
+            <Row
+              label="Bénéfice laissé dans l’EURL"
+              value={`− ${euros(s.retained)}`}
+              hint={`Non versé : impôt sur les sociétés ${euros(s.corporateTax)}, trésorerie ${euros(s.treasury)}`}
+            />
+          )}
           <Row
             label="Cotisations sociales"
             value={pay ? `− ${euros(s.contributions)}` : NA}

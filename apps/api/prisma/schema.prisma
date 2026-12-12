@@ -571,6 +571,12 @@ model Household {
   selfEmployedIncome Int?
   /// Réductions et crédits d'impôt de l'année (dons, frais de scolarité…), en euros.
   taxReductions Int     @default(0)
+  /// Plafond de déduction PER disponible du foyer (déclarant et conjoint), indiqué sur
+  /// l'avis d'impôt de l'année (revenus N − 1). Null : inconnu, pas de contrôle.
+  perCeiling    Int?
+  /// EURL à l'IS : part de la marge laissée dans la société (bénéfice avant IS), non
+  /// versée en rémunération. Ni cotisations ni impôt sur le revenu, mais l'IS.
+  retainedProfit Int    @default(0)
 
   userId Int
   user   User @relation(fields: [userId], references: [id], onDelete: Cascade)

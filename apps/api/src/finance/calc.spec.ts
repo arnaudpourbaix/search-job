@@ -2,6 +2,10 @@ import {
   cafCeilings,
   cafMonthly,
   cafResources,
+  cafTradeoff,
+  corporateTax,
+  projectYear,
+  taxBreaks,
   easter,
   frenchHolidays,
   incomeTax,
@@ -173,5 +177,113 @@ describe('revenus 2025, entrepreneur individuel', () => {
   });
   it('compte le bénéfice tel quel dans les ressources CAF', () => {
     expect(cafResources([20_000], t2025.allowance, [70_000])).toBe(88_000);
+  });
+});
+
+describe('dépasser le plafond CAF', () => {
+  // Chiffres fictifs : couple, 5 parts, conjoint 20 000 €, allocations à taux plein 700 €.
+  const o = {
+    tax,
+    couple: true,
+    parts: 5,
+    perDeduction: 0,
+    reductions: 0,
+    partnerIncome: 20_000,
+    charges: 10_000,
+    socialRate: 0.46,
+    full: 700,
+    ceilings: { tier1: 80_000, tier2: 106_000 },
+  };
+  const t = cafTradeoff(120_000, o)!;
+
+  it('touche le taux plein au plafond, la moitié à la fin du complément dégressif', () => {
+    expect(t.ceiling.allowances).toBe(8_400);
+    expect(t.worst.allowances).toBeCloseTo(4_200, 0);
+    expect(t.worst.revenue).toBeGreaterThan(t.ceiling.revenue);
+  });
+
+  it('fait perdre de l’argent au foyer dans la zone du complément dégressif', () => {
+    expect(t.worst.net).toBeLessThan(t.ceiling.net);
+  });
+
+  it('redevient rentable au seuil, au-delà de la perte maximale', () => {
+    expect(t.breakEven).toBeGreaterThan(t.worst.revenue);
+    expect(cafTradeoff(t.breakEven!, o)!.current.net).toBeCloseTo(t.ceiling.net, 0);
+    expect(cafTradeoff(t.breakEven! + 1_000, o)!.current.net).toBeGreaterThan(t.ceiling.net);
+  });
+
+  it('est sans objet si le conjoint dépasse seul le plafond', () => {
+    expect(cafTradeoff(120_000, { ...o, partnerIncome: 100_000 })).toBeNull();
+  });
+});
+
+describe('optimisation', () => {
+  const none = {
+    perSelf: 0,
+    perPartner: 0,
+    retainedProfit: 0,
+    otherReductions: 0,
+    donations: 0,
+    donationsAid: 0,
+    college: 0,
+    highSchool: 0,
+    higherEducation: 0,
+    homeHelp: 0,
+    childcare: 0,
+    childcareKids: 0,
+  };
+  // Chiffres fictifs : EURL, couple, 5 parts, 4 enfants.
+  const p = {
+    revenue: 130_000,
+    charges: 10_000,
+    socialRate: 0.46,
+    tax,
+    couple: true,
+    parts: 5,
+    partnerIncome: 20_000,
+    selfEmployed: null,
+    children: 4,
+    caf: { full: 700, ceilings: { tier1: 80_000, tier2: 106_000 } },
+    perCeiling: 10_000,
+  };
+
+  it('calcule l’IS à 15 % puis 25 %', () => {
+    expect(corporateTax(10_000)).toBe(1_500);
+    expect(corporateTax(52_500)).toBe(6_375 + 2_500);
+    expect(corporateTax(-5)).toBe(0);
+  });
+
+  it('plafonne les dons, forfaitise la scolarité et rembourse les crédits', () => {
+    const b = taxBreaks(
+      { ...none, donations: 1_000, donationsAid: 1_500, college: 2, highSchool: 1, homeHelp: 20_000 },
+      50_000,
+      4,
+    );
+    expect(b.donations).toBe(750 + 0.66 * 1_500);
+    expect(b.schooling).toBe(2 * 61 + 153);
+    expect(b.homeHelp).toBe(7_500);
+    expect(b.credits).toBe(7_500);
+    expect(projectYear(p, { ...none, homeHelp: 30_000 }).incomeTax).toBeLessThan(
+      projectYear(p, none).incomeTax - 7_000,
+    );
+  });
+
+  it('ne déduit le PER que dans la limite du plafond, sans effet sur la CAF', () => {
+    const a = projectYear(p, none);
+    const b = projectYear(p, { ...none, perSelf: 15_000 });
+    expect(b.perDeduction).toBe(10_000);
+    expect(b.perOverCeiling).toBe(5_000);
+    expect(b.taxable).toBe(a.taxable - 10_000);
+    expect(b.cafResources).toBe(a.cafResources);
+  });
+
+  it('laisse du bénéfice dans l’EURL : IS au lieu de cotisations, ressources CAF en baisse', () => {
+    const a = projectYear(p, none);
+    const b = projectYear(p, { ...none, retainedProfit: 20_000 });
+    expect(b.corporateTax).toBe(3_000);
+    expect(b.treasury).toBe(17_000);
+    expect(b.remuneration).toBeCloseTo(a.remuneration - 20_000 / 1.46, 2);
+    expect(b.cafResources).toBeLessThan(a.cafResources);
+    expect(b.allowances!).toBeGreaterThan(a.allowances!);
   });
 });

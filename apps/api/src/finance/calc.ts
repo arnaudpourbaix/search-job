@@ -52,11 +52,25 @@ export function frenchHolidays(year: number): Map<string, string> {
 
 export const isWeekend = (d: Date) => d.getUTCDay() === 0 || d.getUTCDay() === 6;
 
-/** Partage de la marge : tout est versé en rémunération, cotisations comprises. */
-export function remuneration(revenue: number, charges: number, socialRate: number) {
+/**
+ * Partage de la marge : ce qui n'est pas laissé dans la société (retained, bénéfice
+ * avant IS) est versé en rémunération, cotisations comprises.
+ */
+export function remuneration(revenue: number, charges: number, socialRate: number, retained = 0) {
   const margin = revenue - charges;
-  const net = margin > 0 ? margin / (1 + socialRate) : 0;
-  return { margin, net, contributions: margin > 0 ? margin - net : 0 };
+  const kept = Math.min(Math.max(0, retained), Math.max(0, margin));
+  const paid = margin - kept;
+  const net = paid > 0 ? paid / (1 + socialRate) : 0;
+  return { margin, retained: kept, net, contributions: paid > 0 ? paid - net : 0 };
+}
+
+/** Impôt sur les sociétés : 15 % jusqu'à 42 500 € de bénéfice (PME), 25 % au-delà. */
+export const IS_REDUCED_LIMIT = 42_500;
+export function corporateTax(profit: number) {
+  if (profit <= 0) return 0;
+  return Math.round(
+    Math.min(profit, IS_REDUCED_LIMIT) * 0.15 + Math.max(0, profit - IS_REDUCED_LIMIT) * 0.25,
+  );
 }
 
 /** Abattement forfaitaire de 10 % d'un revenu, borné, sans dépasser le revenu. */
@@ -91,7 +105,9 @@ export type IncomeTax = {
   beforeReductions: number;
   /** Réductions et crédits d'impôt retenus (sans rendre l'impôt négatif). */
   reductions: number;
-  /** Impôt dû, à l'euro. */
+  /** Crédits d'impôt remboursables (emploi à domicile, garde). */
+  credits: number;
+  /** Impôt dû, à l'euro ; négatif : remboursement. */
   tax: number;
 };
 
@@ -109,6 +125,8 @@ export function incomeTax(
     freeIncomes?: number[];
     perDeduction: number;
     reductions?: number;
+    /** Crédits d'impôt : remboursés s'ils dépassent l'impôt. */
+    credits?: number;
   },
 ): IncomeTax {
   const allowance = h.incomes.reduce((s, i) => s + allowanceOf(i, t.allowance), 0);
@@ -126,6 +144,7 @@ export function incomeTax(
   const decote = Math.min(afterCap, Math.max(0, d - t.decote.rate * afterCap));
   const beforeReductions = Math.round(afterCap - decote);
   const reductions = Math.min(beforeReductions, Math.max(0, h.reductions ?? 0));
+  const credits = Math.round(Math.max(0, h.credits ?? 0));
   return {
     allowance,
     taxable,
@@ -134,7 +153,8 @@ export function incomeTax(
     decote,
     beforeReductions,
     reductions,
-    tax: beforeReductions - reductions,
+    credits,
+    tax: beforeReductions - reductions - credits,
   };
 }
 
@@ -184,10 +204,13 @@ export function maxRevenueUnder(
     socialRate: number;
     partnerIncome: number;
     allowance: TaxValue['allowance'];
+    /** Bénéfice laissé dans la société, non versé. */
+    retained?: number;
   },
 ) {
   const resources = (net: number) => cafResources([net, o.partnerIncome], o.allowance);
-  if (resources(0) > ceiling) return o.charges;
+  const kept = o.retained ?? 0;
+  if (resources(0) > ceiling) return o.charges + kept;
   let lo = 0;
   let hi = 10_000_000;
   for (let i = 0; i < 60; i++) {
@@ -195,5 +218,231 @@ export function maxRevenueUnder(
     if (resources(mid) <= ceiling) lo = mid;
     else hi = mid;
   }
-  return lo * (1 + o.socialRate) + o.charges;
+  return lo * (1 + o.socialRate) + o.charges + kept;
+}
+
+/** Revenu du foyer pour un chiffre d'affaires : rémunération, impôt et allocations (N + 2). */
+type TradeoffInput = {
+  tax: TaxValue;
+  couple: boolean;
+  parts: number;
+  perDeduction: number;
+  reductions: number;
+  partnerIncome: number;
+  charges: number;
+  socialRate: number;
+  /** Bénéfice laissé dans la société, non versé. */
+  retained?: number;
+  /** Allocations mensuelles à taux plein. */
+  full: number;
+  ceilings: { tier1: number; tier2: number };
+};
+
+function householdAt(revenue: number, o: TradeoffInput) {
+  const pay = remuneration(revenue, o.charges, o.socialRate, o.retained).net;
+  const tax = incomeTax(o.tax, {
+    couple: o.couple,
+    parts: o.parts,
+    incomes: [pay, o.partnerIncome],
+    perDeduction: o.perDeduction,
+    reductions: o.reductions,
+  }).tax;
+  const resources = cafResources([pay, o.partnerIncome], o.tax.allowance);
+  const allowances = 12 * cafMonthly(o.full, resources, o.ceilings).monthly;
+  return {
+    revenue,
+    remuneration: pay,
+    tax,
+    allowances,
+    net: pay + o.partnerIncome - tax + allowances,
+  };
+}
+
+/**
+ * Faut-il dépasser le premier plafond CAF ? Compare le revenu du foyer (rémunération +
+ * conjoint − impôt + allocations, celles-ci perçues en N + 2) au chiffre d'affaires du
+ * plafond et à celui de l'année. Juste au-dessus du plafond, le complément dégressif
+ * retire un euro d'allocations par euro de ressources : chaque euro de chiffre
+ * d'affaires en plus peut alors faire baisser le revenu du foyer, jusqu'à la perte
+ * maximale (allocations tombées à la moitié). Le seuil de rentabilité est le chiffre
+ * d'affaires au-delà duquel le foyer gagne de nouveau plus qu'au plafond.
+ * null si les revenus du conjoint dépassent à eux seuls le plafond.
+ */
+export function cafTradeoff(revenue: number, o: TradeoffInput) {
+  const under = (ceiling: number) =>
+    maxRevenueUnder(ceiling, {
+      charges: o.charges,
+      socialRate: o.socialRate,
+      partnerIncome: o.partnerIncome,
+      allowance: o.tax.allowance,
+      retained: o.retained,
+    });
+  if (cafResources([0, o.partnerIncome], o.tax.allowance) > o.ceilings.tier1) return null;
+  const ceilingRevenue = under(o.ceilings.tier1);
+  const atCeiling = householdAt(ceilingRevenue, o);
+  // Fin du complément dégressif : allocations à la moitié (ressources = plafond + 6 mois).
+  const halfRevenue = under(Math.min(o.ceilings.tier2, o.ceilings.tier1 + 6 * o.full));
+  const worst = householdAt(halfRevenue, o);
+  let breakEven: number | null = null;
+  if (worst.net < atCeiling.net) {
+    // Au-delà, le revenu remonte : dichotomie jusqu'à retrouver celui du plafond.
+    let lo = halfRevenue;
+    let hi = halfRevenue + 10_000;
+    while (householdAt(hi, o).net < atCeiling.net && hi < halfRevenue + 1_000_000) hi += 10_000;
+    if (householdAt(hi, o).net >= atCeiling.net) {
+      for (let i = 0; i < 40; i++) {
+        const mid = (lo + hi) / 2;
+        if (householdAt(mid, o).net >= atCeiling.net) hi = mid;
+        else lo = mid;
+      }
+      breakEven = hi;
+    }
+  }
+  return {
+    ceiling: atCeiling,
+    /** Fin du complément dégressif : là où le dépassement coûte le plus. */
+    worst,
+    /** Chiffre d'affaires à partir duquel dépasser le plafond redevient rentable. */
+    breakEven,
+    current: householdAt(revenue, o),
+  };
+}
+
+// ------------------------------------------------------------ Optimisation
+
+/**
+ * Réductions et crédits d'impôt (règles en vigueur pour les revenus 2025 et 2026).
+ * Réductions : dons (75 % jusqu'à 1 000 € pour l'aide aux personnes en difficulté, puis
+ * 66 % dans la limite de 20 % du revenu imposable), enfants scolarisés (forfait par
+ * enfant). Crédits, remboursés au-delà de l'impôt : emploi à domicile (50 % de
+ * 12 000 € + 1 500 € par enfant à charge, au plus 15 000 €) et garde des enfants de
+ * moins de 6 ans (50 % de 3 500 € par enfant).
+ */
+export const TAX_BREAKS = {
+  donationsAidLimit: 1_000,
+  donationsRate: 0.66,
+  donationsAidRate: 0.75,
+  donationsIncomeShare: 0.2,
+  schooling: { college: 61, highSchool: 153, higherEducation: 183 },
+  homeHelp: { base: 12_000, perChild: 1_500, max: 15_000, rate: 0.5 },
+  childcare: { perChild: 3_500, rate: 0.5 },
+};
+
+export type TaxBreakInput = {
+  donations: number;
+  donationsAid: number;
+  college: number;
+  highSchool: number;
+  higherEducation: number;
+  homeHelp: number;
+  childcare: number;
+  childcareKids: number;
+};
+
+export function taxBreaks(b: TaxBreakInput, taxable: number, children: number) {
+  const k = TAX_BREAKS;
+  const aid = Math.min(b.donationsAid, k.donationsAidLimit);
+  // Au-delà de 20 % du revenu imposable, l'excédent est reporté sur 5 ans (non compté ici).
+  const other = Math.min(b.donations + b.donationsAid - aid, taxable * k.donationsIncomeShare);
+  const donations = aid * k.donationsAidRate + Math.max(0, other) * k.donationsRate;
+  const schooling =
+    b.college * k.schooling.college +
+    b.highSchool * k.schooling.highSchool +
+    b.higherEducation * k.schooling.higherEducation;
+  const homeCap = Math.min(k.homeHelp.max, k.homeHelp.base + k.homeHelp.perChild * children);
+  const homeHelp = Math.min(b.homeHelp, homeCap) * k.homeHelp.rate;
+  const childcare = Math.min(b.childcare, k.childcare.perChild * b.childcareKids) * k.childcare.rate;
+  return {
+    donations: Math.round(donations),
+    schooling,
+    homeHelp: Math.round(homeHelp),
+    childcare: Math.round(childcare),
+    reductions: Math.round(donations) + schooling,
+    credits: Math.round(homeHelp) + Math.round(childcare),
+  };
+}
+
+export type ProjectionInput = {
+  revenue: number;
+  charges: number;
+  socialRate: number;
+  tax: TaxValue;
+  couple: boolean;
+  parts: number;
+  partnerIncome: number;
+  /** Bénéfice d'entreprise individuelle (année sans EURL) ; null : EURL. */
+  selfEmployed: number | null;
+  children: number;
+  /** Allocations de N + 2 : montant à taux plein et plafonds ; null si inconnus. */
+  caf: { full: number; ceilings: { tier1: number; tier2: number } | null } | null;
+  /** Plafond PER disponible du foyer ; null : inconnu. */
+  perCeiling: number | null;
+};
+
+export type Levers = TaxBreakInput & {
+  perSelf: number;
+  perPartner: number;
+  retainedProfit: number;
+  otherReductions: number;
+};
+
+/**
+ * Projection d'une année pour un jeu de leviers : rémunération, IS, impôt sur le
+ * revenu, ressources CAF et allocations de N + 2, revenu disponible du foyer et sommes
+ * mises de côté (PER, trésorerie de l'EURL après IS).
+ */
+export function projectYear(p: ProjectionInput, l: Levers) {
+  const eurl = p.selfEmployed === null;
+  const pay = remuneration(p.revenue, p.charges, p.socialRate, eurl ? l.retainedProfit : 0);
+  const own = eurl ? pay.net : p.selfEmployed!;
+  const corporate = eurl ? corporateTax(pay.retained) : 0;
+  const per = l.perSelf + l.perPartner;
+  // Au-delà du plafond, les versements ne sont pas déductibles.
+  const perDeduction = p.perCeiling === null ? per : Math.min(per, p.perCeiling);
+  const incomes = eurl
+    ? { incomes: [own, p.partnerIncome] }
+    : { incomes: [p.partnerIncome], freeIncomes: [own] };
+  const base = { couple: p.couple, parts: p.parts, ...incomes, perDeduction };
+  const taxable = incomeTax(p.tax, base).taxable;
+  const breaks = taxBreaks(l, taxable, p.children);
+  const tax = incomeTax(p.tax, {
+    ...base,
+    reductions: breaks.reductions + l.otherReductions,
+    credits: breaks.credits,
+  });
+  const resources = eurl
+    ? cafResources([own, p.partnerIncome], p.tax.allowance)
+    : cafResources([p.partnerIncome], p.tax.allowance, [own]);
+  const allowances =
+    p.caf === null
+      ? null
+      : p.caf.ceilings === null
+        ? 0
+        : 12 * cafMonthly(p.caf.full, resources, p.caf.ceilings).monthly;
+  const spending = l.donations + l.donationsAid + l.homeHelp + l.childcare;
+  const treasury = pay.retained - corporate;
+  // Disponible : revenus − impôt − versements PER − dépenses qui ouvrent droit aux avantages.
+  const available = own + p.partnerIncome - tax.tax - per - spending;
+  return {
+    margin: pay.margin,
+    retained: pay.retained,
+    corporateTax: corporate,
+    treasury,
+    remuneration: own,
+    contributions: pay.contributions,
+    per,
+    perDeduction,
+    perOverCeiling: p.perCeiling !== null && per > p.perCeiling ? per - p.perCeiling : 0,
+    taxable: tax.taxable,
+    breaks,
+    reductions: tax.reductions,
+    credits: tax.credits,
+    incomeTax: tax.tax,
+    cafResources: resources,
+    allowances,
+    spending,
+    available,
+    /** Disponible + mis de côté (PER, trésorerie) : ce que le foyer a gagné en tout. */
+    wealth: available + per + treasury,
+  };
 }

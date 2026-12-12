@@ -124,6 +124,52 @@ class HouseholdBody {
   @Min(0)
   @Max(1_000_000)
   taxReductions?: number;
+
+  /** Plafond PER disponible du foyer (avis d'impôt) ; null : inconnu. */
+  @IsOptional()
+  @IsInt({ message: 'Le plafond PER est un nombre entier d’euros' })
+  @Min(0)
+  @Max(1_000_000)
+  perCeiling?: number | null;
+
+  /** Bénéfice laissé dans l'EURL (avant IS). */
+  @IsOptional()
+  @IsInt({ message: 'Le bénéfice laissé dans l’EURL est un nombre entier d’euros' })
+  @Min(0)
+  @Max(10_000_000)
+  retainedProfit?: number;
+}
+
+const euroField = () => (target: object, key: string) => {
+  IsInt({ message: `${key} est un nombre entier d’euros` })(target, key);
+  Min(0)(target, key);
+  Max(10_000_000)(target, key);
+};
+
+/** Leviers d'un scénario d'optimisation (montants annuels en euros). */
+class SimulationBody {
+  @IsInt()
+  @Min(2000)
+  @Max(2100)
+  year!: number;
+
+  @euroField() perSelf!: number;
+  @euroField() perPartner!: number;
+  @euroField() retainedProfit!: number;
+  /** Autres réductions et crédits déjà connus (saisis dans le foyer). */
+  @euroField() otherReductions!: number;
+  /** Dons aux associations (réduction de 66 %). */
+  @euroField() donations!: number;
+  /** Dons aux organismes d'aide aux personnes en difficulté (75 %, puis 66 %). */
+  @euroField() donationsAid!: number;
+  @IsInt() @Min(0) @Max(20) college!: number;
+  @IsInt() @Min(0) @Max(20) highSchool!: number;
+  @IsInt() @Min(0) @Max(20) higherEducation!: number;
+  /** Dépenses d'emploi à domicile (crédit de 50 %). */
+  @euroField() homeHelp!: number;
+  /** Frais de garde des enfants de moins de 6 ans (crédit de 50 %). */
+  @euroField() childcare!: number;
+  @IsInt() @Min(0) @Max(20) childcareKids!: number;
 }
 
 class ParameterBody {
@@ -156,6 +202,13 @@ export class FinanceController {
   @Get('summary')
   summary(@UserId() userId: number, @Query() q: YearQuery) {
     return this.finance.summary(userId, q.year);
+  }
+
+  @Post('simulation')
+  @HttpCode(200)
+  simulation(@UserId() userId: number, @Body() body: SimulationBody) {
+    const { year, ...levers } = body;
+    return this.finance.simulation(userId, year, levers);
   }
 
   @Get('calendar')

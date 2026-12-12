@@ -11,7 +11,11 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import {
   cafCeilings,
   cafMonthly,
+  cafTradeoff,
   cafResources,
+  corporateTax,
+  projectYear,
+  type Levers,
   frenchHolidays,
   incomeTax,
   isWeekend,
@@ -53,6 +57,8 @@ export type HouseholdInput = {
   perPartner: number;
   selfEmployedIncome?: number | null;
   taxReductions?: number;
+  perCeiling?: number | null;
+  retainedProfit?: number;
 };
 
 /** Alerte des finances, ajoutée aux notifications (sans piste). */
@@ -442,10 +448,13 @@ export class FinanceService {
     const charges = chargesP?.value.items ?? [];
     const chargesTotal = charges.reduce((s, c) => s + c.amount, 0);
     const socialRate = socialP?.value.rate ?? 0;
-    const pay = remuneration(revenue, chargesTotal, socialRate);
     const partnerIncome = household?.partnerIncome ?? 0;
     // Année en entreprise individuelle : bénéfice déclaré, sans abattement de 10 %.
     const selfEmployed = household?.selfEmployedIncome ?? null;
+    // EURL : bénéfice laissé dans la société, soumis à l'IS au lieu d'être versé.
+    const retained = selfEmployed === null ? (household?.retainedProfit ?? 0) : 0;
+    const pay = remuneration(revenue, chargesTotal, socialRate, retained);
+    const corporate = corporateTax(pay.retained);
     const own = selfEmployed ?? pay.net;
     const tax =
       taxP && household
@@ -494,6 +503,10 @@ export class FinanceService {
       },
       social: { year: socialP?.year ?? null, rate: socialRate },
       margin: round2(pay.margin),
+      /** Bénéfice laissé dans l'EURL, son IS et la trésorerie qui reste. */
+      retained: round2(pay.retained),
+      corporateTax: corporate,
+      treasury: round2(pay.retained - corporate),
       contributions: round2(pay.contributions),
       /** Rémunération nette du gérant, ou bénéfice déclaré en entreprise individuelle. */
       remuneration: round2(own),
@@ -528,8 +541,10 @@ export class FinanceService {
         revenue,
         chargesTotal,
         socialRate,
+        retained: pay.retained,
         household,
         allowance: taxP?.value.allowance ?? null,
+        taxValue: taxP?.value ?? null,
         tjm: current?.tjm ?? null,
       }),
     };
@@ -546,8 +561,10 @@ export class FinanceService {
       revenue: number;
       chargesTotal: number;
       socialRate: number;
+      retained: number;
       household: Awaited<ReturnType<FinanceService['household']>>;
       allowance: ParameterValues['TAX']['allowance'] | null;
+      taxValue: ParameterValues['TAX'] | null;
       tjm: number | null;
     },
   ) {
@@ -583,6 +600,7 @@ export class FinanceService {
             socialRate: o.socialRate,
             partnerIncome,
             allowance: o.allowance,
+            retained: o.retained,
           }) - o.revenue
         : null;
     const tier = resources <= ceilings.tier1 ? 0 : resources <= ceilings.tier2 ? 1 : 2;
@@ -591,6 +609,31 @@ export class FinanceService {
     const full = ceilingsP.value.monthly ?? null;
     const monthly = (t: number) => round2(full! / [1, 2, 4][t]);
     const estimate = full === null ? null : cafMonthly(full, resources, ceilings);
+    // Dépasser le plafond : bilan pour le foyer (calcul propre à l'EURL).
+    const h = o.household;
+    const tradeoff =
+      o.selfEmployed === null && full !== null && o.taxValue
+        ? cafTradeoff(o.revenue, {
+            tax: o.taxValue,
+            couple: h.couple,
+            parts: h.taxParts,
+            perDeduction: h.perSelf + h.perPartner,
+            reductions: h.taxReductions,
+            partnerIncome,
+            charges: o.chargesTotal,
+            socialRate: o.socialRate,
+            retained: o.retained,
+            full,
+            ceilings,
+          })
+        : null;
+    const point = (p: NonNullable<typeof tradeoff>['current']) => ({
+      revenue: round2(p.revenue),
+      remuneration: round2(p.remuneration),
+      tax: p.tax,
+      allowances: round2(p.allowances),
+      net: round2(p.net),
+    });
     return {
       allowanceYear,
       available: true as const,
@@ -619,11 +662,21 @@ export class FinanceService {
       /** Montant mensuel attendu, complément dégressif compris. */
       monthly: estimate && round2(estimate.monthly),
       supplement: estimate && round2(estimate.supplement),
+      /**
+       * Revenu du foyer (allocations de N + 2 comprises) au chiffre d'affaires du plafond,
+       * à la perte maximale, et pour l'année ; seuil à partir duquel dépasser redevient rentable.
+       */
+      tradeoff: tradeoff && {
+        ceiling: point(tradeoff.ceiling),
+        worst: point(tradeoff.worst),
+        current: point(tradeoff.current),
+        breakEven: tradeoff.breakEven === null ? null : round2(tradeoff.breakEven),
+      },
     };
   }
 
   /** Rémunération nette du gérant sur une année, d'après le calendrier ; null sans cotisations ni charges. */
-  private async remunerationOf(userId: number, year: number, now: Date) {
+  private async remunerationOf(userId: number, year: number, now: Date, retained = 0) {
     const [days, chargesP, socialP] = await Promise.all([
       this.days(userId, utcDay(year, 1, 1), utcDay(year, 12, 31)),
       this.parameter(userId, 'CHARGES', year, now),
@@ -632,7 +685,7 @@ export class FinanceService {
     if (!chargesP || !socialP) return null;
     const revenue = days.reduce((s, d) => s + (d.tjm ? d.presence * d.tjm : 0), 0);
     const charges = (chargesP?.value.items ?? []).reduce((s, c) => s + c.amount, 0);
-    return remuneration(revenue, charges, socialP?.value.rate ?? 0).net;
+    return remuneration(revenue, charges, socialP?.value.rate ?? 0, retained).net;
   }
 
   /**
@@ -673,7 +726,7 @@ export class FinanceService {
     if (past.selfEmployedIncome !== null) {
       resources = cafResources([past.partnerIncome], taxP.value.allowance, [past.selfEmployedIncome]);
     } else {
-      const pastNet = await this.remunerationOf(userId, incomeYear, now);
+      const pastNet = await this.remunerationOf(userId, incomeYear, now, past.retainedProfit);
       if (pastNet === null) return missing('INCOME_YEAR');
       resources = cafResources([pastNet, past.partnerIncome], taxP.value.allowance);
     }
@@ -696,6 +749,93 @@ export class FinanceService {
     if (!row) return null;
     const { id: _id, userId: _u, ...h } = row;
     return h;
+  }
+
+  // ---------------------------------------------------------- Optimisation
+
+  /**
+   * Compare la situation saisie de l'année (foyer) à un scénario de leviers : PER,
+   * bénéfice laissé dans l'EURL, dons, enfants scolarisés, emploi à domicile, garde.
+   * Les allocations sont celles de N + 2, calculées sur les ressources de l'année.
+   */
+  async simulation(userId: number, year: number, levers: Levers, now = new Date()) {
+    checkYear(year);
+    await this.ensureDefaults(userId);
+    const [days, chargesP, socialP, taxP, household, cafP] = await Promise.all([
+      this.days(userId, utcDay(year, 1, 1), utcDay(year, 12, 31)),
+      this.parameter(userId, 'CHARGES', year, now),
+      this.parameter(userId, 'SOCIAL', year, now),
+      this.parameter(userId, 'TAX', year, now),
+      this.household(userId, year),
+      this.parameter(userId, 'CAF', year + 2, now),
+    ]);
+    const selfEmployed = household?.selfEmployedIncome ?? null;
+    const missing = [
+      ...(household ? [] : ['HOUSEHOLD' as const]),
+      ...(taxP ? [] : ['TAX' as const]),
+      ...(selfEmployed !== null || chargesP ? [] : ['CHARGES' as const]),
+      ...(selfEmployed !== null || socialP ? [] : ['SOCIAL' as const]),
+    ];
+    if (!household || !taxP || missing.length)
+      return { year, available: false as const, missing };
+    const revenue = days.reduce((s, d) => s + (d.presence && d.tjm ? d.presence * d.tjm : 0), 0);
+    const children = household.cafChildren;
+    const input = {
+      revenue,
+      charges: (chargesP?.value.items ?? []).reduce((s, c) => s + c.amount, 0),
+      socialRate: socialP?.value.rate ?? 0,
+      tax: taxP.value,
+      couple: household.couple,
+      parts: household.taxParts,
+      partnerIncome: household.partnerIncome,
+      selfEmployed,
+      children,
+      caf:
+        cafP && cafP.value.monthly !== null
+          ? { full: cafP.value.monthly, ceilings: cafCeilings(cafP.value, children) }
+          : null,
+      perCeiling: household.perCeiling,
+    };
+    const currentLevers: Levers = {
+      perSelf: household.perSelf,
+      perPartner: household.perPartner,
+      retainedProfit: selfEmployed === null ? household.retainedProfit : 0,
+      otherReductions: household.taxReductions,
+      donations: 0,
+      donationsAid: 0,
+      college: 0,
+      highSchool: 0,
+      higherEducation: 0,
+      homeHelp: 0,
+      childcare: 0,
+      childcareKids: 0,
+    };
+    const round = (r: ReturnType<typeof projectYear>) => ({
+      ...r,
+      margin: round2(r.margin),
+      retained: round2(r.retained),
+      treasury: round2(r.treasury),
+      remuneration: round2(r.remuneration),
+      contributions: round2(r.contributions),
+      taxable: round2(r.taxable),
+      cafResources: round2(r.cafResources),
+      allowances: r.allowances === null ? null : round2(r.allowances),
+      available: round2(r.available),
+      wealth: round2(r.wealth),
+    });
+    return {
+      year,
+      available: true as const,
+      eurl: selfEmployed === null,
+      revenue: round2(revenue),
+      allowanceYear: year + 2,
+      ceilingsYear: cafP?.year ?? null,
+      cafTier1: input.caf?.ceilings?.tier1 ?? null,
+      perCeiling: household.perCeiling,
+      currentLevers,
+      current: round(projectYear(input, currentLevers)),
+      scenario: round(projectYear(input, levers)),
+    };
   }
 
   // ---------------------------------------------------------------- Alertes

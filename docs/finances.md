@@ -4,10 +4,10 @@ Suivi de l'activité de freelance en **EURL à l'IS** (gérant majoritaire) : jo
 compte rendu d'activité, projection des revenus de l'année, impôt du foyer et surtout position
 face au **plafond de ressources CAF**, pour toucher les allocations familiales au taux maximal.
 
-Menu **Finances** : Synthèse, Calendrier, Missions, Paramètres. Les données sont propres à
+Menu **Finances** : Synthèse, Calendrier, Missions, Optimisation, Paramètres. Les données sont propres à
 chaque utilisateur.
 
-L'**année** se choisit en haut du menu de gauche et vaut pour la synthèse, le calendrier, les missions et les paramètres. Elle
+L'**année** se choisit en haut du menu de gauche et vaut pour toutes les pages des finances. Elle
 est gardée dans le navigateur d'une session à l'autre ; ouvrir le calendrier depuis un CRA passe
 à l'année de ce CRA.
 
@@ -147,6 +147,30 @@ connu (signalé ; il sera revalorisé, ce qui laisse une petite marge).
   de son palier. Exemple pour 400 € à taux plein : 1 200 € au-dessus du premier plafond donnent
   400 − 100 = 300 € par mois au lieu de 200 €.
 
+### Dépasser le plafond : combien ça rapporte ?
+
+En EURL, avec le montant à taux plein saisi, la carte compare le **revenu du foyer**
+(rémunération + conjoint − impôt de l'année + allocations perçues deux ans plus tard) en trois
+points :
+
+| Colonne | Chiffre d'affaires |
+|---|---|
+| Au plafond | le plus haut qui garde les ressources sous le premier plafond |
+| Perte maximale | celui où le complément dégressif s'arrête, les allocations tombant à la moitié |
+| Ton année | celui de la synthèse |
+
+Au-dessus du plafond, le complément dégressif retire **1 € d'allocations par euro de
+ressources**. Un euro de rémunération en plus donne 0,90 € de ressources, à cause de
+l'abattement de 10 %. Ce même euro rapporte donc 1 € − l'impôt sur 0,90 € − 0,90 €
+d'allocations perdues. Avec une tranche à 30 %, c'est environ **− 0,17 €** : travailler plus
+fait **baisser** le revenu du foyer. Avec une tranche à 11 %, le bilan est à peu près nul.
+
+Une fois les allocations à la moitié, chaque euro rapporte de nouveau. La carte donne le
+**seuil de rentabilité** : le chiffre d'affaires au-delà duquel le foyer gagne plus qu'au
+plafond. Elle le traduit aussi en jours de plus au TJM de référence. Entre le plafond et ce
+seuil, mieux vaut ne pas facturer plus. On peut aussi décaler la facturation ou laisser le
+bénéfice dans l'EURL, mais l'application ne le calcule pas.
+
 ### Allocations perçues dans le revenu net
 
 Les allocations de l'année N (non imposables) s'ajoutent au revenu net du foyer. Elles se
@@ -158,6 +182,55 @@ Tant que le **foyer de N − 2** n'est pas saisi, la ligne affiche **N/A** et le
 calculé sans les allocations. Elle l'affiche aussi sans plafonds ni montant à taux plein. Si
 l'activité de N − 2 n'est pas dans le calendrier (avant le passage en EURL par exemple), la
 rémunération comptée pour cette année est nulle : le calcul suppose que le calendrier est complet.
+
+## Optimisation
+
+La page simule, pour l'année choisie, des **leviers** qui réduisent l'impôt sur le revenu, et
+compare le résultat au foyer tel que saisi (« Actuel »). Le calcul est refait à chaque
+modification.
+
+| Levier | Effet sur l'impôt | Effet sur la CAF |
+|---|---|---|
+| PER (6NS, 6NT) | déduit du revenu imposable, dans la limite du plafond disponible | aucun |
+| Bénéfice laissé dans l'EURL | moins de rémunération, donc moins d'impôt et de cotisations, mais IS : 15 % jusqu'à 42 500 €, 25 % au-delà | ressources en baisse |
+| Dons | réduction de 75 % jusqu'à 1 000 € (aide aux personnes en difficulté), puis 66 % dans la limite de 20 % du revenu imposable | aucun |
+| Enfants scolarisés | réduction de 61 € (collège), 153 € (lycée), 183 € (supérieur) par enfant | aucun |
+| Emploi à domicile | crédit de 50 % de 12 000 € + 1 500 € par enfant, 15 000 € au plus | aucun |
+| Garde des moins de 6 ans | crédit de 50 % de 3 500 € par enfant | aucun |
+
+Les **réductions** ne vont pas au-delà de l'impôt ; les **crédits** sont remboursés.
+
+Le tableau de résultat compare :
+
+- la rémunération, les cotisations, l'IS ;
+- le revenu imposable, l'impôt, les ressources CAF et les allocations de N + 2 ;
+- le **disponible** de l'année : revenus − impôt − PER − dons et services payés ;
+- ce qui est **mis de côté** : PER et trésorerie de l'EURL après IS ;
+- le **bilan** : disponible + mis de côté + allocations.
+
+Le bouton **Repasser sous le plafond CAF** propose le bénéfice à laisser dans l'EURL pour
+ramener les ressources au plafond. C'est une estimation, que le calcul vérifie.
+
+**Appliquer au foyer** enregistre dans le foyer de l'année :
+
+- les versements PER ;
+- le bénéfice laissé dans l'EURL ;
+- le total des réductions et crédits (les autres réductions déjà saisies comprises).
+
+Avant de compter des dons ou des frais de scolarité, vérifier qu'ils ne sont pas déjà dans les
+« autres réductions » du foyer.
+
+À retenir :
+
+- **Assurance vie** : pas déductible. L'avantage vient à la sortie, après 8 ans (abattement
+  de 9 200 € par an sur les gains pour un couple).
+- **PER** : il baisse l'impôt, pas les ressources CAF. L'épargne reste bloquée jusqu'à la
+  retraite, sauf pour l'achat de la résidence principale, et elle est imposée à la sortie.
+- **« IS à 0 »**, le conseil de Hiway : verser toute la marge en rémunération. C'est ce qui donne
+  le plus de revenu disponible tout de suite et le plus de droits à la retraite. Laisser du
+  bénéfice dans l'EURL ne sert qu'à garder une trésorerie ou à rester sous le plafond CAF. Le
+  sortir plus tard en dividendes coûte des cotisations (au-delà de 10 % du capital et du compte
+  courant), puis 31,4 % de prélèvements.
 
 ## Paramètres annuels
 
@@ -187,7 +260,15 @@ Sous chaque carte, les autres années saisies permettent de passer de l'une à l
 | Allocations familiales (plafonds, montant au taux plein) | des allocations | 15 janvier | caf.fr, attestation |
 | Taux de cotisations sociales | des revenus | 31 janvier | simulateur, comptes |
 | Charges de la société | des revenus | 31 janvier | contrats, comptable |
-| Foyer (conjoint, parts, enfants, PER) | des revenus | 31 janvier | fiches de paie, déclaration |
+| Foyer (conjoint, parts, enfants, PER, plafond PER, bénéfice laissé dans l'EURL) | des revenus | 31 janvier | fiches de paie, déclaration, avis d'impôt |
+
+**Plafond PER disponible** : sur l'avis d'impôt de l'année (revenus N − 1), « plafond pour les
+cotisations versées en N », celui du déclarant et celui du conjoint additionnés. Il sert à la
+page Optimisation, qui signale les versements au-delà (non déductibles).
+
+**Bénéfice laissé dans l'EURL** : part de la marge non versée en rémunération. La synthèse la
+retire de la marge avant les cotisations, et affiche l'IS et la trésorerie qui restent. Par
+défaut 0 : toute la marge est versée, l'IS est nul.
 
 **Salaire du conjoint** : le **net imposable annuel**, c'est-à-dire le cumul « net imposable »
 de la fiche de paie de décembre, ou le montant des salaires prérempli sur la déclaration de
