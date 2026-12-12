@@ -51,6 +51,8 @@ export type HouseholdInput = {
   partnerIncome: number;
   perSelf: number;
   perPartner: number;
+  selfEmployedIncome: number | null;
+  taxReductions: number;
 };
 
 /** Alerte des finances, ajoutée aux notifications (sans piste). */
@@ -442,17 +444,24 @@ export class FinanceService {
     const socialRate = socialP?.value.rate ?? 0;
     const pay = remuneration(revenue, chargesTotal, socialRate);
     const partnerIncome = household?.partnerIncome ?? 0;
+    // Année en entreprise individuelle : bénéfice déclaré, sans abattement de 10 %.
+    const selfEmployed = household?.selfEmployedIncome ?? null;
+    const own = selfEmployed ?? pay.net;
     const tax =
       taxP && household
         ? incomeTax(taxP.value, {
             couple: household.couple,
             parts: household.taxParts,
-            incomes: [pay.net, partnerIncome],
+            ...(selfEmployed === null
+              ? { incomes: [pay.net, partnerIncome] }
+              : { incomes: [partnerIncome], freeIncomes: [selfEmployed] }),
             perDeduction: household.perSelf + household.perPartner,
+            reductions: household.taxReductions,
           })
         : null;
-    // Sans cotisations ni charges de l'année, la rémunération n'est pas calculable.
-    const payKnown = !!socialP && !!chargesP;
+    // Sans cotisations ni charges de l'année, la rémunération n'est pas calculable
+    // (sauf en entreprise individuelle : le bénéfice est saisi).
+    const payKnown = selfEmployed !== null || (!!socialP && !!chargesP);
     const allowances = await this.allowancesReceived(
       userId,
       year,
@@ -460,7 +469,7 @@ export class FinanceService {
       now,
     );
     const net =
-      pay.net + partnerIncome - (tax?.tax ?? 0) + (allowances.available ? allowances.annual : 0);
+      own + partnerIncome - (tax?.tax ?? 0) + (allowances.available ? allowances.annual : 0);
 
     // TJM de référence pour les jours restants : mission en cours, sinon la plus récente.
     const todayDate = parseDay(day);
@@ -486,16 +495,20 @@ export class FinanceService {
       social: { year: socialP?.year ?? null, rate: socialRate },
       margin: round2(pay.margin),
       contributions: round2(pay.contributions),
-      remuneration: round2(pay.net),
+      /** Rémunération nette du gérant, ou bénéfice déclaré en entreprise individuelle. */
+      remuneration: round2(own),
+      selfEmployed: selfEmployed !== null,
       household,
       partnerIncome,
-      householdIncome: round2(pay.net + partnerIncome),
+      householdIncome: round2(own + partnerIncome),
       tax: tax && {
         year: taxP!.year,
         allowance: round2(tax.allowance),
         taxable: round2(tax.taxable),
         beforeDecote: Math.round(tax.afterCap),
         decote: Math.round(tax.decote),
+        beforeReductions: tax.beforeReductions,
+        reductions: tax.reductions,
         amount: tax.tax,
       },
       allowances,
@@ -503,14 +516,15 @@ export class FinanceService {
       netMonthly: round2(net / 12),
       /** Valeurs de l'année non saisies (rémunération incalculable sans SOCIAL ni CHARGES). */
       missing: [
-        ...(chargesP ? [] : ['CHARGES' as const]),
-        ...(socialP ? [] : ['SOCIAL' as const]),
+        ...(chargesP || selfEmployed !== null ? [] : ['CHARGES' as const]),
+        ...(socialP || selfEmployed !== null ? [] : ['SOCIAL' as const]),
         ...(household ? [] : ['HOUSEHOLD' as const]),
         ...(taxP ? [] : ['TAX' as const]),
       ],
       caf: await this.caf(userId, year, now, {
         payKnown,
         net: pay.net,
+        selfEmployed,
         revenue,
         chargesTotal,
         socialRate,
@@ -528,6 +542,7 @@ export class FinanceService {
     o: {
       payKnown: boolean;
       net: number;
+      selfEmployed: number | null;
       revenue: number;
       chargesTotal: number;
       socialRate: number;
@@ -556,14 +571,20 @@ export class FinanceService {
       };
     }
     const partnerIncome = o.household.partnerIncome;
-    const resources = cafResources([o.net, partnerIncome], o.allowance);
-    const maxRevenue = maxRevenueUnder(ceilings.tier1, {
-      charges: o.chargesTotal,
-      socialRate: o.socialRate,
-      partnerIncome,
-      allowance: o.allowance,
-    });
-    const margin = maxRevenue - o.revenue;
+    const resources =
+      o.selfEmployed === null
+        ? cafResources([o.net, partnerIncome], o.allowance)
+        : cafResources([partnerIncome], o.allowance, [o.selfEmployed]);
+    // Marge en chiffre d'affaires : calcul propre à l'EURL, sans objet en entreprise individuelle.
+    const margin =
+      o.selfEmployed === null
+        ? maxRevenueUnder(ceilings.tier1, {
+            charges: o.chargesTotal,
+            socialRate: o.socialRate,
+            partnerIncome,
+            allowance: o.allowance,
+          }) - o.revenue
+        : null;
     const tier = resources <= ceilings.tier1 ? 0 : resources <= ceilings.tier2 ? 1 : 2;
     const ratio = resources / ceilings.tier1;
     // Taux plein, divisé par 2 entre les plafonds, par 4 au-delà.
@@ -587,10 +608,10 @@ export class FinanceService {
             : ('OK' as const),
       tier,
       /** Chiffre d'affaires encore possible (négatif : dépassement) avant le premier plafond. */
-      revenueMargin: round2(margin),
+      revenueMargin: margin === null ? null : round2(margin),
       tjm: o.tjm,
       /** Jours de mission encore possibles au TJM de référence (par demi-journée). */
-      daysMargin: o.tjm ? Math.floor((margin / o.tjm) * 2) / 2 : null,
+      daysMargin: margin !== null && o.tjm ? Math.floor((margin / o.tjm) * 2) / 2 : null,
       amounts:
         full === null
           ? null
@@ -648,9 +669,14 @@ export class FinanceService {
     if (!ceilings) return { ...base, resources: null, tier: null, monthly: 0, supplement: 0, annual: 0 };
     if (cafP.value.monthly === null) return missing('AMOUNT');
     if (!taxP) return missing('TAX');
-    const pastNet = await this.remunerationOf(userId, incomeYear, now);
-    if (pastNet === null) return missing('INCOME_YEAR');
-    const resources = cafResources([pastNet, past.partnerIncome], taxP.value.allowance);
+    let resources: number;
+    if (past.selfEmployedIncome !== null) {
+      resources = cafResources([past.partnerIncome], taxP.value.allowance, [past.selfEmployedIncome]);
+    } else {
+      const pastNet = await this.remunerationOf(userId, incomeYear, now);
+      if (pastNet === null) return missing('INCOME_YEAR');
+      resources = cafResources([pastNet, past.partnerIncome], taxP.value.allowance);
+    }
     const r = cafMonthly(cafP.value.monthly, resources, ceilings);
     return {
       ...base,

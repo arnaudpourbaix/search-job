@@ -96,7 +96,9 @@ function CafCard({ s }: { s: FinanceSummary }) {
         aria-label={`${percent(caf.ratio)} du plafond`}
       />
       <Text size="sm" mt="sm">
-        {caf.revenueMargin >= 0 ? (
+        {caf.revenueMargin === null ? (
+          <>Année en entreprise individuelle : bénéfice déclaré, pas de marge à calculer.</>
+        ) : caf.revenueMargin >= 0 ? (
           <>
             Encore <b>{euros(caf.revenueMargin)}</b> de chiffre d’affaires possible
             {caf.daysMargin !== null && (
@@ -244,6 +246,15 @@ function IncomeCard({ s }: { s: FinanceSummary }) {
             strong
             hint={`${decimal(s.revenue.done.days)} jours faits, ${decimal(s.revenue.planned.days)} prévus`}
           />
+          {s.selfEmployed ? (
+            <Row
+              label="Bénéfice imposable (entreprise individuelle)"
+              value={euros(s.remuneration)}
+              strong
+              hint="Déclaré dans le foyer, sans abattement de 10 % : remplace la rémunération calculée"
+            />
+          ) : (
+          <>
           <Row
             label="Charges de la société"
             value={miss('CHARGES') ? NA : `− ${euros(s.charges.total)}`}
@@ -264,6 +275,8 @@ function IncomeCard({ s }: { s: FinanceSummary }) {
             }
           />
           <Row label="Rémunération nette (avant impôt)" value={pay ? euros(s.remuneration) : NA} strong />
+          </>
+          )}
           <Row
             label="Revenus du conjoint"
             value={s.household ? `+ ${euros(s.partnerIncome)}` : NA}
@@ -271,7 +284,15 @@ function IncomeCard({ s }: { s: FinanceSummary }) {
           />
           <Row label="Revenu du foyer avant impôt" value={household ? euros(s.householdIncome) : NA} strong />
           <Row
-            label={<>Impôt sur le revenu{s.tax && provisional(s.tax.year, s.year)}</>}
+            label={
+              <>
+                Impôt sur les revenus {s.year}
+                {s.tax && provisional(s.tax.year, s.year)}
+                <Text span size="xs" c="dimmed" display="block">
+                  à comparer à l’avis d’impôt {s.year + 1}, pas à l’avis {s.year}
+                </Text>
+              </>
+            }
             value={net ? `− ${euros(s.tax!.amount)}` : NA}
             hint={
               net && s.tax
@@ -281,6 +302,9 @@ function IncomeCard({ s }: { s: FinanceSummary }) {
                     : '') +
                   ')' +
                   (s.tax.decote ? `, décote ${euros(s.tax.decote)} sur ${euros(s.tax.beforeDecote)}` : '') +
+                  (s.tax.reductions
+                    ? `, réductions ${euros(s.tax.reductions)} sur ${euros(s.tax.beforeReductions)}`
+                    : '') +
                   `, ${decimal(s.household!.taxParts)} parts`
                 : miss('TAX')
                   ? `Barème des revenus ${s.year} non saisi`

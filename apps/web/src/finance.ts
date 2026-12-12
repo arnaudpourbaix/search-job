@@ -48,6 +48,10 @@ export type Household = {
   /** PER déductible, « montant retenu » : gérant (6NS) et conjoint (6NT). */
   perSelf: number
   perPartner: number
+  /** Entreprise individuelle : bénéfice imposable déclaré ; null : EURL à l'IS. */
+  selfEmployedIncome: number | null
+  /** Réductions et crédits d'impôt (dons, scolarité…). */
+  taxReductions: number
 }
 
 export type TaxValue = {
@@ -105,6 +109,8 @@ export type FinanceSummary = {
   margin: number
   contributions: number
   remuneration: number
+  /** Année en entreprise individuelle : remuneration est le bénéfice déclaré. */
+  selfEmployed: boolean
   household: Household | null
   /** Valeurs de l'année non saisies : rien n'est repris d'une autre année. */
   missing: ('CHARGES' | 'SOCIAL' | 'HOUSEHOLD' | 'TAX')[]
@@ -116,6 +122,8 @@ export type FinanceSummary = {
     taxable: number
     beforeDecote: number
     decote: number
+    beforeReductions: number
+    reductions: number
     amount: number
   } | null
   /** Allocations familiales perçues dans l'année, d'après les ressources de N − 2. */
@@ -155,7 +163,7 @@ export type FinanceSummary = {
         ratio: number
         status: CafStatus
         tier: number
-        revenueMargin: number
+        revenueMargin: number | null
         tjm: number | null
         daysMargin: number | null
         amounts: { year: number; monthly: Triple } | null

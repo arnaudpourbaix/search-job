@@ -11,6 +11,7 @@ import {
   Modal,
   NumberInput,
   Paper,
+  SegmentedControl,
   SimpleGrid,
   Stack,
   Switch,
@@ -46,7 +47,7 @@ const URSSAF_EURL_SIMULATOR = 'https://mon-entreprise.urssaf.fr/simulateurs/eurl
 
 /** Où trouver chaque valeur, et ce qu'elle désigne. */
 const HELP: Record<ParameterKey, string> = {
-  TAX: 'Loi de finances (impots.gouv.fr, « barème de l’impôt »). L’année est celle des revenus : le barème des revenus 2026 paraît début 2027.',
+  TAX: 'Loi de finances (impots.gouv.fr, « barème de l’impôt »). L’année est celle des REVENUS, pas de l’avis d’impôt : les revenus 2025 sont imposés sur l’avis 2026, avec le barème « revenus 2025 » paru début 2026.',
   CAF: 'caf.fr, « Allocations familiales » : plafonds pour 2 enfants (taux plein, taux divisé par 2), majoration par enfant supplémentaire, et ce que tu touches par mois au taux plein. L’année est celle des allocations (plafonds au 1er janvier), qui comptent les revenus de deux ans avant.',
   SOCIAL:
     'Cotisations sociales du gérant divisées par sa rémunération nette : à recaler chaque année avec le simulateur URSSAF ou les comptes de l’exercice.',
@@ -577,7 +578,7 @@ function YearCardHeader({
       <div>
         <Group gap="xs">
           <Title order={4}>
-            {title} {income ? `(revenus ${year})` : year}
+            {title} {income ? `(revenus ${year}, avis d’impôt ${year + 1})` : year}
           </Title>
           {state && !state.own && (
             <Tooltip label={`Barème ${year} pas encore publié : celui de ${state.from} est repris`}>
@@ -731,8 +732,30 @@ function HouseholdModal({ household, onClose }: { household: Household; onClose:
   const [h, setH] = useState(household)
   const set = (patch: Partial<Household>) => setH({ ...h, ...patch })
   return (
-    <Modal opened onClose={onClose} title={`Foyer (revenus ${h.year})`}>
+    <Modal opened onClose={onClose} title={`Foyer (revenus ${h.year}, avis d’impôt ${h.year + 1})`}>
       <Stack>
+        <div>
+          <Text size="sm" fw={500} mb={4}>
+            Ton statut en {h.year}
+          </Text>
+          <SegmentedControl
+            fullWidth
+            value={h.selfEmployedIncome === null ? 'eurl' : 'ei'}
+            onChange={(v) => set({ selfEmployedIncome: v === 'eurl' ? null : (h.selfEmployedIncome ?? 0) })}
+            data={[
+              { value: 'eurl', label: 'EURL à l’IS' },
+              { value: 'ei', label: 'Entreprise individuelle' },
+            ]}
+          />
+        </div>
+        {h.selfEmployedIncome !== null && (
+          <Amount
+            label="Ton bénéfice imposable"
+            description={`Montant retenu sur l’avis d’impôt ${h.year + 1} (revenus ${h.year}), ou bénéfice déclaré. Sans abattement de 10 % ; il remplace la rémunération calculée d’après le calendrier, pour l’impôt et la CAF.`}
+            value={h.selfEmployedIncome}
+            onChange={(selfEmployedIncome) => set({ selfEmployedIncome })}
+          />
+        )}
         <Switch
           label="Marié ou pacsé (imposition commune)"
           checked={h.couple}
@@ -778,13 +801,19 @@ function HouseholdModal({ household, onClose }: { household: Household; onClose:
             />
           </SimpleGrid>
           <Text size="xs" c="dimmed" mt={4}>
-            Versements PER déductibles du revenu imposable. Sur l’avis d’impôt, prends le{' '}
-            <b>montant retenu</b>, pas le montant déclaré : la
+            Versements PER déductibles du revenu imposable. Sur l’avis d’impôt{' '}
+            <b>{h.year + 1}</b> (revenus {h.year}), prends le <b>montant retenu</b>, pas le montant déclaré : la
             déduction est plafonnée pour chaque déclarant, et seul le montant retenu est retiré du
             revenu imposable. Pour l’année en cours, mets les versements prévus, dans la limite du
             « plafond épargne retraite » indiqué sur l’avis. Sans effet sur les ressources CAF.
           </Text>
         </div>
+        <Amount
+          label="Réductions et crédits d’impôt"
+          description={`Dons, frais de scolarité, emploi à domicile… : « Total des réductions d’impôt » de l’avis ${h.year + 1}, ou estimation. Retirés de l’impôt après décote, sans le rendre négatif.`}
+          value={h.taxReductions}
+          onChange={(taxReductions) => set({ taxReductions })}
+        />
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
             Annuler
@@ -813,7 +842,7 @@ function HouseholdCard({ households, year }: { households: Household[]; year: nu
       <YearCardHeader
         title="Foyer"
         income
-        help="Revenus du conjoint, parts fiscales et enfants à charge de l’année de revenus."
+        help="Revenus du conjoint, parts fiscales et enfants à charge de l’année de revenus. Sur un avis d’impôt, ce sont les revenus de l’année précédente : l’avis 2026 porte sur les revenus 2025."
         year={year}
         state={current && { own, from: current.row.year }}
         actions={
@@ -832,6 +861,9 @@ function HouseholdCard({ households, year }: { households: Household[]; year: nu
             conjoint {euros(h.partnerIncome)}
             {h.perSelf + h.perPartner > 0 &&
               ` · PER ${euros(h.perSelf)} + ${euros(h.perPartner)}`}
+            {h.taxReductions > 0 && ` · réductions ${euros(h.taxReductions)}`}
+            {h.selfEmployedIncome !== null &&
+              ` · entreprise individuelle, bénéfice ${euros(h.selfEmployedIncome)}`}
           </>
         ) : (
           'Aucun foyer saisi.'
@@ -843,7 +875,7 @@ function HouseholdCard({ households, year }: { households: Household[]; year: nu
           household={
             start
               ? { ...start, year }
-              : { year, couple: true, taxParts: 2, cafChildren: 0, partnerIncome: 0, perSelf: 0, perPartner: 0 }
+              : { year, couple: true, taxParts: 2, cafChildren: 0, partnerIncome: 0, perSelf: 0, perPartner: 0, selfEmployedIncome: null, taxReductions: 0 }
           }
           onClose={() => setEditing(false)}
         />

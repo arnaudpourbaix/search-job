@@ -62,7 +62,8 @@ export function remuneration(revenue: number, charges: number, socialRate: numbe
 /** Abattement forfaitaire de 10 % d'un revenu, borné, sans dépasser le revenu. */
 export function allowanceOf(income: number, a: TaxValue['allowance']) {
   if (income <= 0) return 0;
-  return Math.min(income, Math.max(a.min, Math.min(a.max, income * a.rate)));
+  // Arrondi à l'euro, comme sur l'avis d'impôt.
+  return Math.round(Math.min(income, Math.max(a.min, Math.min(a.max, income * a.rate))));
 }
 
 /** Impôt d'un revenu imposable réparti sur n parts (barème progressif). */
@@ -86,20 +87,32 @@ export type IncomeTax = {
   /** Impôt après plafonnement du quotient familial. */
   afterCap: number;
   decote: number;
+  /** Impôt après décote, avant réductions et crédits. */
+  beforeReductions: number;
+  /** Réductions et crédits d'impôt retenus (sans rendre l'impôt négatif). */
+  reductions: number;
   /** Impôt dû, à l'euro. */
   tax: number;
 };
 
 /**
- * Impôt sur le revenu du foyer : abattement de 10 % par revenu, déduction PER,
- * barème par part, plafonnement du quotient familial, décote.
+ * Impôt sur le revenu du foyer : abattement de 10 % par salaire (pas sur un
+ * bénéfice d'entreprise individuelle, passé dans freeIncomes), déduction PER,
+ * barème par part, plafonnement du quotient familial, décote, puis réductions.
  */
 export function incomeTax(
   t: TaxValue,
-  h: { couple: boolean; parts: number; incomes: number[]; perDeduction: number },
+  h: {
+    couple: boolean;
+    parts: number;
+    incomes: number[];
+    freeIncomes?: number[];
+    perDeduction: number;
+    reductions?: number;
+  },
 ): IncomeTax {
   const allowance = h.incomes.reduce((s, i) => s + allowanceOf(i, t.allowance), 0);
-  const gross = h.incomes.reduce((s, i) => s + Math.max(0, i), 0);
+  const gross = [...h.incomes, ...(h.freeIncomes ?? [])].reduce((s, i) => s + Math.max(0, i), 0);
   const taxable = Math.max(0, gross - allowance - h.perDeduction);
   const baseParts = h.couple ? 2 : 1;
   const parts = Math.max(baseParts, h.parts);
@@ -111,22 +124,30 @@ export function incomeTax(
   );
   const d = h.couple ? t.decote.couple : t.decote.single;
   const decote = Math.min(afterCap, Math.max(0, d - t.decote.rate * afterCap));
+  const beforeReductions = Math.round(afterCap - decote);
+  const reductions = Math.min(beforeReductions, Math.max(0, h.reductions ?? 0));
   return {
     allowance,
     taxable,
     beforeCap,
     afterCap,
     decote,
-    tax: Math.round(afterCap - decote),
+    beforeReductions,
+    reductions,
+    tax: beforeReductions - reductions,
   };
 }
 
 /**
- * Ressources retenues par la CAF (revenu net catégoriel du foyer) : revenus après
- * l'abattement de 10 %, sans la déduction PER.
+ * Ressources retenues par la CAF (revenu net catégoriel du foyer) : salaires après
+ * l'abattement de 10 %, bénéfices d'entreprise individuelle tels quels (freeIncomes),
+ * sans la déduction PER.
  */
-export function cafResources(incomes: number[], a: TaxValue['allowance']) {
-  return incomes.reduce((s, i) => s + Math.max(0, i) - allowanceOf(i, a), 0);
+export function cafResources(incomes: number[], a: TaxValue['allowance'], freeIncomes: number[] = []) {
+  return (
+    incomes.reduce((s, i) => s + Math.max(0, i) - allowanceOf(i, a), 0) +
+    freeIncomes.reduce((s, i) => s + Math.max(0, i), 0)
+  );
 }
 
 /** Plafonds pour un nombre d'enfants ; null sans allocations familiales (moins de 2 enfants). */

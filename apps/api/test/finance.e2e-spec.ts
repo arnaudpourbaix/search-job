@@ -64,6 +64,8 @@ const HOUSEHOLD = {
   partnerIncome: 15_600,
   perSelf: 0,
   perPartner: 0,
+  selfEmployedIncome: null,
+  taxReductions: 0,
 };
 
 describe('Finances (e2e)', () => {

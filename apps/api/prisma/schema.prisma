@@ -566,6 +566,11 @@ model Household {
   /// d'impôt : le gérant (case 6NS) et le conjoint (case 6NT). Sans effet sur la CAF.
   perSelf       Int     @default(0)
   perPartner    Int     @default(0)
+  /// Année en entreprise individuelle : bénéfice imposable déclaré (montant retenu de
+  /// l'avis), sans abattement de 10 %. Null : EURL à l'IS, rémunération calculée.
+  selfEmployedIncome Int?
+  /// Réductions et crédits d'impôt de l'année (dons, frais de scolarité…), en euros.
+  taxReductions Int     @default(0)
 
   userId Int
   user   User @relation(fields: [userId], references: [id], onDelete: Cascade)

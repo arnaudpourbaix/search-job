@@ -111,6 +111,18 @@ class HouseholdBody {
   @Min(0)
   @Max(1_000_000)
   perPartner!: number;
+
+  /** Bénéfice d'entreprise individuelle ; null : EURL à l'IS. */
+  @IsOptional()
+  @IsInt({ message: 'Le bénéfice est un nombre entier d’euros' })
+  @Min(0)
+  @Max(10_000_000)
+  selfEmployedIncome!: number | null;
+
+  @IsInt({ message: 'Les réductions d’impôt sont un nombre entier d’euros' })
+  @Min(0)
+  @Max(1_000_000)
+  taxReductions!: number;
 }
 
 class ParameterBody {

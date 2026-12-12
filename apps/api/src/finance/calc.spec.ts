@@ -8,7 +8,7 @@ import {
   maxRevenueUnder,
   remuneration,
 } from './calc.js';
-import { DEFAULT_PARAMETERS, expectedYear, invalidValue } from './parameters.js';
+import { DEFAULT_PARAMETERS, expectedYear, invalidValue, type TaxValue } from './parameters.js';
 
 const tax = DEFAULT_PARAMETERS.TAX!.value;
 const charges = DEFAULT_PARAMETERS.CHARGES!.value.items.reduce((s, i) => s + i.amount, 0);
@@ -138,5 +138,40 @@ describe('paramètres annuels', () => {
       invalidValue('CAF', { tier1: 2, tier2: 1, perExtraChild: 0, monthly: null }),
     ).not.toBeNull();
     expect(invalidValue('CHARGES', { items: [{ label: '', amount: 3 }] })).not.toBeNull();
+  });
+});
+
+describe('revenus 2025, entrepreneur individuel', () => {
+  // Barème des revenus 2025.
+  const t2025: TaxValue = {
+    brackets: [
+      { from: 0, rate: 0 },
+      { from: 11_600, rate: 0.11 },
+      { from: 29_579, rate: 0.3 },
+      { from: 84_577, rate: 0.41 },
+      { from: 181_917, rate: 0.45 },
+    ],
+    halfPartCap: 1_807,
+    decote: { single: 897, couple: 1_483, rate: 0.4525 },
+    allowance: { rate: 0.1, min: 509, max: 14_426 },
+  };
+  it('bénéfice sans abattement, PER, décote, réductions', () => {
+    const r = incomeTax(t2025, {
+      couple: true,
+      parts: 5,
+      incomes: [20_000],
+      freeIncomes: [70_000],
+      perDeduction: 10_000,
+      reductions: 500,
+    });
+    expect(r.allowance).toBe(2_000);
+    expect(r.taxable).toBe(78_000);
+    expect(Math.round(r.afterCap)).toBe(2_200);
+    expect(Math.floor(r.decote)).toBe(487);
+    expect(r.beforeReductions).toBe(1_713);
+    expect(r.tax).toBe(1_213);
+  });
+  it('compte le bénéfice tel quel dans les ressources CAF', () => {
+    expect(cafResources([20_000], t2025.allowance, [70_000])).toBe(88_000);
   });
 });

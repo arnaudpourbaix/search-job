@@ -60,7 +60,7 @@ Pour l'année choisie :
 |---|---|
 | Chiffre d'affaires HT | jours (faits + prévus) × TJM de la mission du jour |
 | Marge | CA − charges de la société |
-| Rémunération nette | marge ÷ (1 + taux de cotisations) : toute la marge est versée, ni IS ni dividendes |
+| Rémunération nette | marge ÷ (1 + taux de cotisations) : toute la marge est versée, ni IS ni dividendes ; en entreprise individuelle, le bénéfice déclaré |
 | Cotisations sociales | marge − rémunération nette |
 | Revenu du foyer | rémunération nette + revenus du conjoint |
 | Impôt sur le revenu | voir ci-dessous |
@@ -83,6 +83,11 @@ chaque année ; le formulaire le calcule à partir des deux montants, pris :
 
 ### Impôt
 
+> **Année des revenus ≠ année de l'avis d'impôt.** Partout dans l'application, l'année est celle
+> des **revenus**. L'impôt sur les revenus 2025 figure sur l'**avis d'impôt 2026** (reçu l'été
+> 2026), calculé avec le barème « revenus 2025 ». Comparer la synthèse 2025 à l'avis 2025, c'est
+> la comparer aux revenus 2024.
+
 1. Abattement de 10 % sur chaque revenu (rémunération du gérant, revenus du conjoint), borné
    par le minimum et le maximum de l'année.
 2. Déduction des versements PER, saisis par déclarant (toi en 6NS, le conjoint en 6NT). Sur
@@ -93,6 +98,22 @@ chaque année ; le formulaire le calcule à partir des deux montants, pris :
 3. Barème progressif par part, puis **plafonnement du quotient familial** : l'avantage des
    demi-parts au-delà du couple (ou de la personne seule) est limité.
 4. **Décote** si l'impôt est faible.
+5. **Réductions et crédits d'impôt** saisis dans le foyer (dons, frais de scolarité…), retirés
+   sans rendre l'impôt négatif.
+
+L'abattement est arrondi à l'euro, comme sur l'avis.
+
+### Année en entreprise individuelle
+
+Avant l'EURL, le revenu professionnel est un **bénéfice** (BNC ou BIC), sans abattement de 10 %.
+Pour une telle année, le foyer passe en statut **Entreprise individuelle** et reçoit le
+**bénéfice imposable** (montant retenu de l'avis). Il remplace la rémunération calculée d'après
+le calendrier, pour l'impôt comme pour les ressources CAF (y compris les allocations perçues
+deux ans plus tard) ; charges et taux de cotisations ne sont pas nécessaires cette année-là.
+
+Exemple (revenus 2025, couple, 5 parts) : bénéfice 70 000 €, salaire du conjoint 20 000 €
+(− 2 000 €), PER 10 000 €, soit 78 000 € imposables : 2 200 €, décote 487 €, 1 713 € ;
+réductions 500 €, **1 213 €**.
 
 Le simulateur Hiway 2026 n'applique pas la décote : pour 105 000 € de CA, il affiche 1 412 €
 d'impôt, l'application 581 € (1 412 − décote de 831 €).
