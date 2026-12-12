@@ -346,6 +346,8 @@ export type Strategy = {
   reserveMonths: number | null
   enough: boolean
   reserveOk: boolean
+  /** Impôt sur le revenu économisé par les versements PER. */
+  perSaving: number
 }
 
 /** Objectifs cochés sur la page Optimisation. */

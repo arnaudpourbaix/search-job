@@ -219,7 +219,11 @@ gardées dans le navigateur :
 
 **Optimiser** calcule alors une proposition à partir du foyer saisi :
 
-- **PER** : les versements sont complétés jusqu'au plafond disponible.
+- **PER** : les versements sont complétés jusqu'au plafond disponible pour les stratégies
+  de référence. Le meilleur dosage choisit lui-même le montant, de 0 au plafond. Chaque euro
+  versé fait gagner l'impôt à la tranche marginale et ne coûte que l'impôt de sortie à la
+  retraite, mais il réduit le disponible de l'année. Le montant retenu garde donc le revenu
+  nécessaire et la réserve. Sans l'objectif, les versements du foyer restent tels quels.
 - **Allocations au taux plein** : l'EURL garde le plus petit bénéfice qui ramène les
   ressources CAF sous le premier plafond.
 - **Réserve d'intercontrat** : N mois de revenu nécessaire, constitués au choix par
@@ -240,10 +244,11 @@ gardées dans le navigateur :
 **Proposition** : la stratégie la plus rentable qui garde le revenu nécessaire et la réserve,
 présentée en chiffres simples :
 
+- ce que l'EURL doit te verser chaque mois, net de cotisations, avant impôt ;
 - revenu net mensuel du foyer ;
 - épargne personnelle mensuelle ;
 - bénéfice laissé dans l'EURL et trésorerie après IS ;
-- PER ;
+- PER par mois et impôt économisé ;
 - réserve couverte, en mois ;
 - valeur finale, comparée à « tout verser ».
 
@@ -252,10 +257,12 @@ présentée en chiffres simples :
 - tout te verser, l'épargne allant sur une assurance vie personnelle ;
 - te verser le nécessaire et laisser le reste dans l'EURL ;
 - rester sous le plafond CAF ;
-- le **meilleur dosage** : le bénéfice laissé dans l'EURL qui donne la plus grande valeur
-  finale, en gardant le revenu nécessaire et la réserve.
+- le **meilleur dosage** : le bénéfice laissé dans l'EURL et, avec l'objectif PER, les
+  versements PER qui donnent la plus grande valeur finale, en gardant le revenu nécessaire et
+  la réserve.
 
-Pour chacune : revenu net et épargne par mois, bénéfice laissé, réserve, allocations et
+Pour chacune : ce que l'EURL te verse par mois, revenu net et épargne par mois, bénéfice
+laissé, PER et impôt économisé, réserve, allocations et
 valeur finale. Une stratégie qui ne garde pas le nécessaire ou la réserve est signalée.
 
 La **valeur finale** est ce que le foyer garde une fois tout sorti. C'est la somme de quatre
@@ -281,7 +288,8 @@ Pour 1 € de marge en plus, avec une tranche à 30 % et 46 % de cotisations :
 | Laissé dans l'EURL et repris avec une tranche à 11 % | 0,85 ÷ 1,46 × 0,89 ≈ 0,52 € (0,46 € au-delà de 42 500 €, IS à 25 %) |
 
 « Optimiser » charge la proposition dans le scénario : le tableau Résultat montre aussitôt
-ses chiffres. Ce tableau distingue l'épargne de l'année selon sa nature, par mois :
+ses chiffres. Sa première ligne donne ce que l'EURL doit te verser chaque mois. Ce tableau
+distingue l'épargne de l'année selon sa nature, par mois :
 
 - **Épargne libre** : le surplus au-delà du revenu nécessaire (compte, assurance vie),
   disponible à tout moment. Elle n'apparaît qu'avec un revenu nécessaire.
@@ -291,7 +299,6 @@ ses chiffres. Ce tableau distingue l'épargne de l'année selon sa nature, par m
   des revenus absents, et les ressources CAF restent basses. Versée en plus d'une année
   travaillée, elle les fait monter.
 - **PER** : bloqué jusqu'à la retraite, sauf pour l'achat de la résidence principale.
-- **Épargne totale** : la somme des trois.
 
 Les objectifs sans effet sont expliqués : plafond inconnu, ressources déjà sous le plafond,
 réserve sans revenu nécessaire ou hors d'atteinte… **Reprendre dans le scénario** applique la

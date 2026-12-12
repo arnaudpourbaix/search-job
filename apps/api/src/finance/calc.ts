@@ -633,8 +633,18 @@ export function compareStrategies(p: ProjectionInput, current: Levers, goals: Go
   const withPer = goals.per
     ? optimize(p, current, { per: true, caf: false, reserveMonths: 0 }).levers
     : current;
-  const at = (retainedProfit: number) => {
-    const levers = { ...withPer, retainedProfit };
+  const perNow = withPer.perSelf + withPer.perPartner;
+  // Avec l'objectif PER et un plafond connu, le meilleur dosage choisit aussi le montant
+  // versé (de 0 au plafond) ; sinon, les versements restent ceux du foyer.
+  const perRange =
+    goals.per && p.perCeiling !== null ? { min: 0, max: p.perCeiling } : { min: perNow, max: perNow };
+  /** Versements PER d'un total : ceux du conjoint d'abord gardés, le reste à toi. */
+  const perOf = (total: number) => {
+    const perPartner = Math.min(current.perPartner, total);
+    return { perPartner, perSelf: total - perPartner };
+  };
+  const at = (retainedProfit: number, perTotal = perNow) => {
+    const levers = { ...withPer, ...(perTotal === perNow ? {} : perOf(perTotal)), retainedProfit };
     const projection = projectYear(p, levers);
     const value = finalValue(projection, p.socialRate, rates);
     const enough = need <= 0 || projection.available >= need - 0.5;
@@ -665,25 +675,48 @@ export function compareStrategies(p: ProjectionInput, current: Levers, goals: Go
     if (need > 0) out.push({ key: 'NEED', ...at(only({ needMonthly })) });
     if (goals.caf) out.push({ key: 'CAF', ...at(only({ caf: true })) });
 
-    // Meilleur dosage parmi les partages qui respectent le nécessaire et la réserve :
-    // balayage par pas de 250 €, affinage, et points exacts des autres stratégies.
+    // Meilleur dosage du bénéfice laissé et des versements PER, parmi les partages qui
+    // respectent le nécessaire et la réserve : balayage grossier, deux affinages, et points
+    // exacts des autres stratégies.
     const margin = Math.max(0, Math.floor(projectYear(p, withPer).margin));
-    let best: number | null = null;
+    let best: { r: number; t: number } | null = null;
     let bestValue = -Infinity;
-    const scan = (from: number, to: number, step: number) => {
-      for (let r = Math.max(0, from); r <= Math.min(margin, to); r += step) {
-        const x = at(r);
-        if (!x.enough || !x.reserveOk) continue;
-        if (x.value.total > bestValue + 0.5) {
-          bestValue = x.value.total;
-          best = r;
-        }
-      }
+    /** Points de [lo, hi] (bornés à [min, max]) par pas de step, bornes comprises. */
+    const points = (lo: number, hi: number, step: number, min: number, max: number) => {
+      const a = Math.max(min, Math.ceil(lo));
+      const b = Math.min(max, Math.floor(hi));
+      const out: number[] = [];
+      for (let v = a; v < b; v += step) out.push(v);
+      if (b >= a) out.push(b);
+      return out;
     };
-    scan(0, margin, 250);
-    if (best !== null) scan(best - 250, best + 250, 10);
-    for (const x of out) scan(x.levers.retainedProfit, x.levers.retainedProfit, 1);
-    if (best !== null) out.push({ key: 'BEST', ...at(best) });
+    const scan = (r: [number, number], t: [number, number], rs: number, ts: number) => {
+      for (const ri of points(r[0], r[1], rs, 0, margin))
+        for (const ti of points(t[0], t[1], ts, perRange.min, perRange.max)) {
+          const x = at(ri, ti);
+          if (!x.enough || !x.reserveOk) continue;
+          if (x.value.total > bestValue + 0.5) {
+            bestValue = x.value.total;
+            best = { r: ri, t: ti };
+          }
+        }
+    };
+    let rs = Math.max(250, Math.ceil(margin / 80));
+    let ts = Math.max(250, Math.ceil((perRange.max - perRange.min) / 40));
+    scan([0, margin], [perRange.min, perRange.max], rs, ts);
+    for (const div of [20, 25]) {
+      const b = best as { r: number; t: number } | null;
+      if (b === null) break;
+      const [r2, t2] = [Math.max(1, Math.ceil(rs / div)), Math.max(1, Math.ceil(ts / div))];
+      scan([b.r - rs, b.r + rs], [b.t - ts, b.t + ts], r2, t2);
+      [rs, ts] = [r2, t2];
+    }
+    for (const x of out) {
+      const t = x.levers.perSelf + x.levers.perPartner;
+      scan([x.levers.retainedProfit, x.levers.retainedProfit], [t, t], 1, 1);
+    }
+    const found = best as { r: number; t: number } | null;
+    if (found !== null) out.push({ key: 'BEST', ...at(found.r, found.t) });
     else if (target > 0) notes.push({ key: 'RESERVE_IMPOSSIBLE', target });
   }
   const feasible = out.filter((x) => x.enough && x.reserveOk);
@@ -697,7 +730,13 @@ export function compareStrategies(p: ProjectionInput, current: Levers, goals: Go
     reserveGap: gap,
     reserveTarget: target,
     notes,
-    strategies: out,
+    strategies: out.map((x) => ({
+      ...x,
+      /** Impôt sur le revenu économisé par les versements PER. */
+      perSaving:
+        projectYear(p, { ...x.levers, perSelf: 0, perPartner: 0 }).incomeTax -
+        x.projection.incomeTax,
+    })),
     best: top,
   };
 }

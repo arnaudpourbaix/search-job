@@ -352,6 +352,24 @@ describe('optimisation', () => {
     expect(best.projection.available).toBeGreaterThanOrEqual(48_000 - 1);
   });
 
+  it('dose aussi les versements PER, dans le plafond, quand l’objectif PER est coché', () => {
+    const goals = { per: true, caf: false, reserveMonths: 0, needMonthly: 4_000, retirementRate: 0 };
+    const c = compareStrategies(p, none, goals);
+    const best = c.strategies.find((x) => x.key === 'BEST')!;
+    const per = best.levers.perSelf + best.levers.perPartner;
+    // Sortie du PER sans impôt : verser le plus possible, dans le plafond et le nécessaire.
+    expect(per).toBeGreaterThan(0);
+    expect(per).toBeLessThanOrEqual(10_000);
+    expect(best.enough).toBe(true);
+    expect(best.perSaving).toBeGreaterThan(0);
+    for (const x of c.strategies) expect(best.value.total).toBeGreaterThanOrEqual(x.value.total - 1);
+    // Sans l'objectif, les versements du foyer restent tels quels.
+    const off = compareStrategies(p, none, { ...goals, per: false });
+    const b2 = off.strategies.find((x) => x.key === 'BEST')!;
+    expect(b2.levers.perSelf + b2.levers.perPartner).toBe(0);
+    expect(b2.perSaving).toBe(0);
+  });
+
   it('signale une réserve sans revenu nécessaire, ou hors d’atteinte', () => {
     const a = compareStrategies(p, none, { per: false, caf: false, reserveMonths: 3, needMonthly: 0 });
     expect(a.notes.map((x) => x.key)).toContain('RESERVE_NO_NEED');

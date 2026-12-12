@@ -277,7 +277,7 @@ function GoalsCard({
       <Title order={4}>Objectifs</Title>
       <Stack gap="xs" mt="sm">
         <Checkbox
-          label="Réduire l’impôt avec le PER (versements jusqu’au plafond)"
+          label="Réduire l’impôt avec le PER (montant dosé par l’optimisation, dans le plafond)"
           checked={goals.per}
           onChange={(e) => set({ per: e.currentTarget.checked })}
         />
@@ -377,6 +377,13 @@ function GoalsCard({
                 Proposition : {STRATEGY[best.key].toLowerCase()}
               </Title>
               <SimpleGrid cols={{ base: 2, sm: 3 }} mt="xs">
+                {eurl && (
+                  <Stat
+                    label="À te verser par mois"
+                    value={euros(best.projection.remuneration / 12)}
+                    hint={`Par l’EURL, net de cotisations (${euros(best.projection.contributions / 12)} par mois), avant impôt`}
+                  />
+                )}
                 <Stat label="Revenu net mensuel" value={euros(best.income)} hint="Pour le foyer, allocations comprises" />
                 <Stat
                   label="Épargne mensuelle"
@@ -391,9 +398,13 @@ function GoalsCard({
                   />
                 )}
                 <Stat
-                  label="PER"
-                  value={euros(best.projection.per)}
-                  hint={`par an, ${euros(best.projection.per / 12)} par mois`}
+                  label="PER par mois"
+                  value={euros(best.projection.per / 12)}
+                  hint={
+                    best.projection.per > 0
+                      ? `${euros(best.projection.per)} par an, ${euros(best.perSaving)} d’impôt en moins`
+                      : 'Aucun versement'
+                  }
                 />
                 {best.reserveMonths !== null && (
                   <Stat
@@ -438,9 +449,11 @@ function GoalsCard({
                 <Table.Thead>
                   <Table.Tr>
                     <Table.Th>Stratégie</Table.Th>
+                    <Table.Th ta="right">À te verser / mois</Table.Th>
                     <Table.Th ta="right">Revenu net / mois</Table.Th>
                     <Table.Th ta="right">Épargne / mois</Table.Th>
                     <Table.Th ta="right">Laissé dans l’EURL</Table.Th>
+                    <Table.Th ta="right">PER / an</Table.Th>
                     {comparison.reserveTarget > 0 && <Table.Th ta="right">Réserve</Table.Th>}
                     <Table.Th ta="right">Allocations {year + 2}</Table.Th>
                     <Table.Th ta="right">Valeur finale</Table.Th>
@@ -467,6 +480,9 @@ function GoalsCard({
                           )}
                         </Table.Td>
                         <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
+                          {euros(x.projection.remuneration / 12)}
+                        </Table.Td>
+                        <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
                           {euros(x.income)}
                         </Table.Td>
                         <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
@@ -474,6 +490,14 @@ function GoalsCard({
                         </Table.Td>
                         <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
                           {euros(x.levers.retainedProfit)}
+                        </Table.Td>
+                        <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
+                          {euros(x.projection.per)}
+                          {x.perSaving > 0 && (
+                            <Text size="xs" c="dimmed">
+                              − {euros(x.perSaving)} d’impôt
+                            </Text>
+                          )}
                         </Table.Td>
                         {comparison.reserveTarget > 0 && (
                           <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }} c={x.reserveOk ? undefined : 'orange'}>
@@ -597,7 +621,15 @@ export function OptimizationPage() {
   }
 
   const lines: Line[] = [
-    { label: 'Rémunération nette', value: (p) => p.remuneration, good: null },
+    {
+      label: 'À te verser par l’EURL chaque mois',
+      hint: 'Rémunération nette de cotisations, avant impôt sur le revenu',
+      value: (p) => p.remuneration / 12,
+      good: null,
+      strong: true,
+      hide: !b.eurl,
+    },
+    { label: 'Rémunération nette (par an)', value: (p) => p.remuneration, good: null },
     { label: 'Cotisations sociales', value: (p) => p.contributions, good: 'down', hide: !b.eurl },
     { label: 'Bénéfice laissé dans l’EURL', value: (p) => p.retained, good: null, hide: !b.eurl },
     { label: 'Impôt sur les sociétés', value: (p) => p.corporateTax, good: 'down', hide: !b.eurl },
@@ -662,13 +694,6 @@ export function OptimizationPage() {
       hint: 'Bloqué jusqu’à la retraite (sauf achat de la résidence principale)',
       value: (p) => p.per / 12,
       good: null,
-    },
-    {
-      label: 'Épargne totale par mois',
-      hint: need > 0 ? 'Libre + réserve EURL + PER' : 'Réserve EURL + PER. Coche le revenu nécessaire pour compter aussi l’épargne libre',
-      value: (p) => free(p) + reserveNet(p) / 12 + p.per / 12,
-      good: 'up',
-      strong: true,
     },
     {
       label: 'Mis de côté',
