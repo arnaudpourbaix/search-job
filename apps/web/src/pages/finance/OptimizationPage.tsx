@@ -525,6 +525,13 @@ export function OptimizationPage() {
   const [year] = useYear()
   const [goals] = useGoals()
   const need = goals.needOn ? goals.need : 0
+  /** Épargne libre mensuelle : le surplus au-delà du revenu nécessaire. */
+  const free = (p: Projection) => (need > 0 ? Math.max(0, p.monthly - need) : 0)
+  /** Trésorerie une fois versée en rémunération : cotisations (taux de l'année) puis impôt. */
+  const reserveNet = (p: Projection) => {
+    const rate = p.remuneration > 0 ? (p.margin - p.retained) / p.remuneration : 1
+    return (p.treasury / Math.max(1, rate)) * (1 - goals.payoutRate)
+  }
   const base = useSimulationBase(year)
   const params = useFinanceParameters()
   const { setHousehold } = useFinanceMutations()
@@ -633,12 +640,35 @@ export function OptimizationPage() {
       strong: true,
     },
     {
-      label: 'Épargne personnelle par mois',
-      hint: `Au-delà des ${euros(need)} nécessaires par mois`,
-      value: (p) => Math.max(0, p.monthly - need),
+      label: 'Épargne libre par mois',
+      hint: `Au-delà des ${euros(need)} nécessaires : compte, assurance vie, disponible à tout moment`,
+      value: (p) => free(p),
       good: 'up',
       strong: true,
       hide: need <= 0,
+    },
+    ...(b.eurl
+      ? [
+          {
+            label: 'Réserve d’intercontrat dans l’EURL par mois',
+            hint: `Ce qu’elle te donnera une fois versée en rémunération : trésorerie après IS, moins cotisations et impôt à ${Math.round(goals.payoutRate * 100)} %. À ne prendre que pendant un intercontrat ; en plus d’une année travaillée, elle fait monter les ressources CAF.`,
+            value: (p: Projection) => reserveNet(p) / 12,
+            good: 'up' as const,
+          },
+        ]
+      : []),
+    {
+      label: 'PER par mois',
+      hint: 'Bloqué jusqu’à la retraite (sauf achat de la résidence principale)',
+      value: (p) => p.per / 12,
+      good: null,
+    },
+    {
+      label: 'Épargne totale par mois',
+      hint: need > 0 ? 'Libre + réserve EURL + PER' : 'Réserve EURL + PER. Coche le revenu nécessaire pour compter aussi l’épargne libre',
+      value: (p) => free(p) + reserveNet(p) / 12 + p.per / 12,
+      good: 'up',
+      strong: true,
     },
     {
       label: 'Mis de côté',

@@ -281,8 +281,17 @@ Pour 1 € de marge en plus, avec une tranche à 30 % et 46 % de cotisations :
 | Laissé dans l'EURL et repris avec une tranche à 11 % | 0,85 ÷ 1,46 × 0,89 ≈ 0,52 € (0,46 € au-delà de 42 500 €, IS à 25 %) |
 
 « Optimiser » charge la proposition dans le scénario : le tableau Résultat montre aussitôt
-ses chiffres. Avec un revenu nécessaire, ce tableau a une ligne « Épargne personnelle par
-mois ».
+ses chiffres. Ce tableau distingue l'épargne de l'année selon sa nature, par mois :
+
+- **Épargne libre** : le surplus au-delà du revenu nécessaire (compte, assurance vie),
+  disponible à tout moment. Elle n'apparaît qu'avec un revenu nécessaire.
+- **Réserve d'intercontrat dans l'EURL** : la trésorerie après IS, comptée pour ce qu'elle
+  donnera une fois versée en rémunération, après cotisations et impôt au taux de reprise
+  choisi. Elle n'est pas librement accessible. Versée pendant un intercontrat, elle remplace
+  des revenus absents, et les ressources CAF restent basses. Versée en plus d'une année
+  travaillée, elle les fait monter.
+- **PER** : bloqué jusqu'à la retraite, sauf pour l'achat de la résidence principale.
+- **Épargne totale** : la somme des trois.
 
 Les objectifs sans effet sont expliqués : plafond inconnu, ressources déjà sous le plafond,
 réserve sans revenu nécessaire ou hors d'atteinte… **Reprendre dans le scénario** applique la
