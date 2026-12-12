@@ -759,18 +759,19 @@ function HouseholdModal({ household, onClose }: { household: Household; onClose:
         <div>
           <SimpleGrid cols={2}>
             <Amount
-              label="PER déductible : toi (6NS)"
+              label="PER toi (6NS)"
               value={h.perSelf}
               onChange={(perSelf) => set({ perSelf })}
             />
             <Amount
-              label="PER déductible : conjoint (6NT)"
+              label="PER conjoint (6NT)"
               value={h.perPartner}
               onChange={(perPartner) => set({ perPartner })}
             />
           </SimpleGrid>
           <Text size="xs" c="dimmed" mt={4}>
-            Sur l’avis d’impôt, prends le <b>montant retenu</b>, pas le montant déclaré : la
+            Versements PER déductibles du revenu imposable. Sur l’avis d’impôt, prends le{' '}
+            <b>montant retenu</b>, pas le montant déclaré : la
             déduction est plafonnée pour chaque déclarant, et seul le montant retenu est retiré du
             revenu imposable. Pour l’année en cours, mets les versements prévus, dans la limite du
             « plafond épargne retraite » indiqué sur l’avis. Sans effet sur les ressources CAF.
