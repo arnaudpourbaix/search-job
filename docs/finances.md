@@ -7,7 +7,7 @@ face au **plafond de ressources CAF**, pour toucher les allocations familiales a
 Menu **Finances** : Synthèse, Calendrier, Missions, Paramètres. Les données sont propres à
 chaque utilisateur.
 
-L'**année** se choisit en haut du menu de gauche et vaut pour la synthèse et le calendrier. Elle
+L'**année** se choisit en haut du menu de gauche et vaut pour la synthèse, le calendrier et les paramètres. Elle
 est gardée dans le navigateur d'une session à l'autre ; ouvrir le calendrier depuis un CRA passe
 à l'année de ce CRA.
 
@@ -132,6 +132,15 @@ rémunération comptée pour cette année est nulle : le calcul suppose que le c
 Chaque valeur est enregistrée **par année** ; une année sans valeur reprend la plus récente,
 marquée d'un badge orange dans la synthèse.
 
+La page affiche les valeurs de **l'année choisie dans le menu** :
+
+- valeur de l'année : **Modifier** ou supprimer ;
+- valeur reprise d'une autre année (badge « Reprise de 2025 ») : **Saisir 2026** ouvre le
+  formulaire prérempli avec elle ;
+- rien du tout (badge « Non saisi ») : **Saisir** part d'un formulaire vide.
+
+Sous chaque carte, les autres années saisies permettent de passer de l'une à l'autre.
+
 | Valeur | Année | Attendue à partir du | Source |
 |---|---|---|---|
 | Barème de l'impôt (tranches, quotient familial, décote, abattement) | des revenus | 15 février de l'année suivante | loi de finances |
@@ -146,8 +155,6 @@ revenus. Ni le brut (qui comprend les cotisations salariales), ni le net à paye
 CSG non déductible et la CRDS, imposables). L'abattement de 10 % est appliqué par l'application :
 ne pas le retirer. En cours d'année, une estimation suffit (dernier cumul × 12 ÷ nombre de mois
 écoulés), à corriger avec la fiche de décembre.
-
-« + année » préremplit la nouvelle année avec les valeurs de la plus récente.
 
 Au premier accès, l'application crée le barème des revenus 2024 et les charges et le taux de
 cotisations du simulateur Hiway 2026 ; plafonds et montants CAF sont à saisir.

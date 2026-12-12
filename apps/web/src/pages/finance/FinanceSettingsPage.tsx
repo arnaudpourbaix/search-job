@@ -39,6 +39,7 @@ import {
   type SocialValue,
   type TaxValue,
 } from '../../finance.ts'
+import { useYear } from './useYear.ts'
 
 /** Simulateur officiel de revenus du dirigeant d'EURL (cotisations de l'année). */
 const URSSAF_EURL_SIMULATOR = 'https://mon-entreprise.urssaf.fr/simulateurs/eurl'
@@ -517,44 +518,143 @@ function summary<K extends ParameterKey>(k: K, value: ParameterValues[K]): strin
   }
 }
 
+/**
+ * Valeur retenue pour une année : la sienne, sinon la plus récente avant, sinon la
+ * plus ancienne (même règle que la synthèse).
+ */
+function pick<T extends { year: number }>(rows: T[], year: number) {
+  const own = rows.find((r) => r.year === year)
+  if (own) return { row: own, own: true }
+  const before = rows.filter((r) => r.year < year).sort((a, b) => b.year - a.year)[0]
+  const row = before ?? [...rows].sort((a, b) => a.year - b.year)[0]
+  return row ? { row, own: false } : null
+}
+
+/** Années saisies, pour passer de l'une à l'autre. */
+function OtherYears({ years, year }: { years: number[]; year: number }) {
+  const [, setYear] = useYear()
+  const others = years.filter((y) => y !== year).sort((a, b) => a - b)
+  if (!others.length) return null
+  return (
+    <Text size="xs" c="dimmed" mt="xs">
+      Autres années saisies :{' '}
+      {others.map((y, i) => (
+        <span key={y}>
+          {i > 0 && ', '}
+          <Anchor component="button" size="xs" onClick={() => setYear(y)}>
+            {y}
+          </Anchor>
+        </span>
+      ))}
+    </Text>
+  )
+}
+
+/** En-tête commun : titre, aide, et état de la valeur de l'année. */
+function YearCardHeader({
+  title,
+  help,
+  year,
+  income = false,
+  state,
+  actions,
+}: {
+  title: string
+  /** Année de revenus (sinon année d'application). */
+  income?: boolean
+  help: string
+  year: number
+  state: { own: boolean; from: number } | null
+  actions: ReactNode
+}) {
+  return (
+    <Group justify="space-between" align="flex-start" wrap="nowrap">
+      <div>
+        <Group gap="xs">
+          <Title order={4}>
+            {title} {income ? `(revenus ${year})` : year}
+          </Title>
+          {state && !state.own && (
+            <Tooltip label={`Pas de valeur ${year} : celle de ${state.from} est reprise`}>
+              <Badge color="orange" variant="light">
+                Reprise de {state.from}
+              </Badge>
+            </Tooltip>
+          )}
+          {!state && (
+            <Badge color="red" variant="light">
+              Non saisi
+            </Badge>
+          )}
+        </Group>
+        <Text size="xs" c="dimmed">
+          {help}
+        </Text>
+      </div>
+      {/* Le texte d'aide à côté ne doit pas comprimer les boutons. */}
+      <Group gap={4} wrap="nowrap" style={{ flexShrink: 0 }}>
+        {actions}
+      </Group>
+    </Group>
+  )
+}
+
+function DeleteButton({ label, onConfirm }: { label: string; onConfirm: () => void }) {
+  return (
+    <Tooltip label="Supprimer">
+      <ActionIcon
+        variant="subtle"
+        color="red"
+        aria-label="Supprimer"
+        onClick={() =>
+          modals.openConfirmModal({
+            title: `Supprimer ${label} ?`,
+            labels: { confirm: 'Supprimer', cancel: 'Annuler' },
+            confirmProps: { color: 'red' },
+            onConfirm,
+          })
+        }
+      >
+        <IconTrash size={16} />
+      </ActionIcon>
+    </Tooltip>
+  )
+}
+
+/** Modifier la valeur de l'année, ou la saisir à partir de celle reprise. */
+function EditButton({ own, year, onClick }: { own: boolean; year: number; onClick: () => void }) {
+  return own ? (
+    <Button size="compact-sm" variant="light" leftSection={<IconPencil size={14} />} onClick={onClick}>
+      Modifier
+    </Button>
+  ) : (
+    <Button size="compact-sm" leftSection={<IconPlus size={14} />} onClick={onClick}>
+      Saisir {year}
+    </Button>
+  )
+}
+
 function ParameterModal({
   info,
-  year: initialYear,
+  year,
   value: initialValue,
-  isNew,
   onClose,
 }: {
   info: ParameterInfo
   year: number
   value: ParameterValues[ParameterKey]
-  isNew: boolean
   onClose: () => void
 }) {
   const mobile = useMediaQuery('(max-width: 48em)')
   const { setParameter } = useFinanceMutations()
-  const [year, setYear] = useState<string | number>(initialYear)
   const [value, setValue] = useState(initialValue)
-  // Années connues à l'ouverture : après l'enregistrement, la liste rechargée contient la
-  // nouvelle année avant la fermeture de la fenêtre, sans que ce soit un doublon.
-  const [existing] = useState(() => info.years.map((y) => y.year))
-  const taken = isNew && existing.includes(num(year))
+  const yearLabel = info.yearOf === 'income' ? `revenus ${year}` : String(year)
   return (
-    <Modal opened onClose={onClose} title={info.label} size="lg" fullScreen={mobile}>
+    <Modal opened onClose={onClose} title={`${info.label} (${yearLabel})`} size="lg" fullScreen={mobile}>
       <Stack>
         <Text size="sm" c="dimmed">
           {HELP[info.key]}
         </Text>
-        <NumberInput
-          label={info.yearOf === 'income' ? 'Année des revenus' : 'Année d’application'}
-          value={year}
-          onChange={setYear}
-          disabled={!isNew}
-          min={2000}
-          max={2100}
-          allowDecimal={false}
-          w={200}
-          error={taken ? 'Cette année existe déjà : modifie-la' : undefined}
-        />
         <Editor k={info.key} value={value} onChange={setValue} />
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
@@ -562,12 +662,8 @@ function ParameterModal({
           </Button>
           <Button
             loading={setParameter.isPending}
-            disabled={taken}
             onClick={() =>
-              setParameter.mutate(
-                { key: info.key, year: num(year), value },
-                { onSuccess: onClose },
-              )
+              setParameter.mutate({ key: info.key, year, value }, { onSuccess: onClose })
             }
           >
             Enregistrer
@@ -578,95 +674,43 @@ function ParameterModal({
   )
 }
 
-function ParameterCard({ info }: { info: ParameterInfo }) {
+function ParameterCard({ info, year }: { info: ParameterInfo; year: number }) {
   const { removeParameter } = useFinanceMutations()
-  const [editing, setEditing] = useState<{
-    year: number
-    value: ParameterValues[ParameterKey]
-    isNew: boolean
-  } | null>(null)
-  const latest = info.years[0]
-  const missing = !info.years.some((y) => y.year >= info.expectedYear)
-  const nextYear = Math.max(info.expectedYear, (latest?.year ?? 0) + 1)
-
+  const [editing, setEditing] = useState(false)
+  const current = pick(info.years, year)
+  const own = current?.own ?? false
   return (
     <Card withBorder>
-      <Group justify="space-between" align="flex-start" wrap="nowrap">
-        <div>
-          <Group gap="xs">
-            <Title order={4}>{info.label}</Title>
-            {missing && (
-              <Badge color="orange" variant="light">
-                {info.expectedYear} à saisir
-              </Badge>
+      <YearCardHeader
+        title={info.label}
+        help={HELP[info.key]}
+        year={year}
+        income={info.yearOf === 'income'}
+        state={current && { own, from: current.row.year }}
+        actions={
+          <>
+            <EditButton own={own} year={year} onClick={() => setEditing(true)} />
+            {own && (
+              <DeleteButton
+                label={`${info.label.toLowerCase()} ${year}`}
+                onConfirm={() => removeParameter.mutate({ key: info.key, year })}
+              />
             )}
-          </Group>
-          <Text size="xs" c="dimmed">
-            {HELP[info.key]}
-          </Text>
-        </div>
-        <Button
-          size="compact-sm"
-          variant="light"
-          leftSection={<IconPlus size={14} />}
-          // Le texte d'aide à côté ne doit pas comprimer le bouton.
-          style={{ flexShrink: 0 }}
-          onClick={() =>
-            setEditing({
-              year: nextYear,
-              // Valeurs de l'année la plus récente comme point de départ.
-              value: structuredClone(latest?.value ?? EMPTY[info.key]),
-              isNew: true,
-            })
-          }
-        >
-          Ajouter {nextYear}
-        </Button>
-      </Group>
-      {info.years.length > 0 && (
-        <Table mt="xs">
-          <Table.Tbody>
-            {info.years.map((y) => (
-              <Table.Tr key={y.year}>
-                <Table.Td w={60} fw={600}>
-                  {y.year}
-                </Table.Td>
-                <Table.Td fz="sm">{summary(info.key, y.value)}</Table.Td>
-                <Table.Td w={80}>
-                  <Group gap={0} wrap="nowrap">
-                    <ActionIcon
-                      variant="subtle"
-                      aria-label={`Modifier ${y.year}`}
-                      onClick={() =>
-                        setEditing({ year: y.year, value: structuredClone(y.value), isNew: false })
-                      }
-                    >
-                      <IconPencil size={16} />
-                    </ActionIcon>
-                    <ActionIcon
-                      variant="subtle"
-                      color="red"
-                      aria-label={`Supprimer ${y.year}`}
-                      onClick={() =>
-                        modals.openConfirmModal({
-                          title: `Supprimer ${info.label.toLowerCase()} ${y.year} ?`,
-                          labels: { confirm: 'Supprimer', cancel: 'Annuler' },
-                          confirmProps: { color: 'red' },
-                          onConfirm: () => removeParameter.mutate({ key: info.key, year: y.year }),
-                        })
-                      }
-                    >
-                      <IconTrash size={16} />
-                    </ActionIcon>
-                  </Group>
-                </Table.Td>
-              </Table.Tr>
-            ))}
-          </Table.Tbody>
-        </Table>
-      )}
+          </>
+        }
+      />
+      <Text size="sm" mt="xs" c={own ? undefined : 'dimmed'}>
+        {current ? summary(info.key, current.row.value) : 'Aucune valeur saisie.'}
+      </Text>
+      <OtherYears years={info.years.map((y) => y.year)} year={year} />
       {editing && (
-        <ParameterModal info={info} {...editing} onClose={() => setEditing(null)} />
+        <ParameterModal
+          info={info}
+          year={year}
+          // Valeur reprise (ou vide) comme point de départ.
+          value={structuredClone(current?.row.value ?? EMPTY[info.key])}
+          onClose={() => setEditing(false)}
+        />
       )}
     </Card>
   )
@@ -674,37 +718,13 @@ function ParameterCard({ info }: { info: ParameterInfo }) {
 
 // ---------------------------------------------------------------- Foyer
 
-function HouseholdModal({
-  household,
-  isNew,
-  taken,
-  onClose,
-}: {
-  household: Household
-  isNew: boolean
-  taken: number[]
-  onClose: () => void
-}) {
+function HouseholdModal({ household, onClose }: { household: Household; onClose: () => void }) {
   const { setHousehold } = useFinanceMutations()
   const [h, setH] = useState(household)
   const set = (patch: Partial<Household>) => setH({ ...h, ...patch })
-  // Années connues à l'ouverture (voir ParameterModal).
-  const [existing] = useState(taken)
-  const duplicate = isNew && existing.includes(h.year)
   return (
-    <Modal opened onClose={onClose} title={`Foyer ${isNew ? '' : h.year}`}>
+    <Modal opened onClose={onClose} title={`Foyer (revenus ${h.year})`}>
       <Stack>
-        <NumberInput
-          label="Année des revenus"
-          value={h.year}
-          onChange={(v) => set({ year: num(v) })}
-          disabled={!isNew}
-          min={2000}
-          max={2100}
-          allowDecimal={false}
-          w={200}
-          error={duplicate ? 'Cette année existe déjà : modifie-la' : undefined}
-        />
         <Switch
           label="Marié ou pacsé (imposition commune)"
           checked={h.couple}
@@ -748,7 +768,6 @@ function HouseholdModal({
           </Button>
           <Button
             loading={setHousehold.isPending}
-            disabled={duplicate}
             onClick={() => setHousehold.mutate(h, { onSuccess: onClose })}
           >
             Enregistrer
@@ -759,110 +778,49 @@ function HouseholdModal({
   )
 }
 
-function HouseholdCard({
-  households,
-  expectedYear,
-}: {
-  households: Household[]
-  expectedYear: number
-}) {
+function HouseholdCard({ households, year }: { households: Household[]; year: number }) {
   const { removeHousehold } = useFinanceMutations()
-  const [editing, setEditing] = useState<{ household: Household; isNew: boolean } | null>(null)
-  const latest = households[0]
-  const missing = !households.some((h) => h.year >= expectedYear)
-  const nextYear = Math.max(expectedYear, (latest?.year ?? 0) + 1)
+  const [editing, setEditing] = useState(false)
+  const current = pick(households, year)
+  const own = current?.own ?? false
+  const h = current?.row
   return (
     <Card withBorder>
-      <Group justify="space-between" align="flex-start" wrap="nowrap">
-        <div>
-          <Group gap="xs">
-            <Title order={4}>Foyer</Title>
-            {missing && (
-              <Badge color="orange" variant="light">
-                {expectedYear} à saisir
-              </Badge>
+      <YearCardHeader
+        title="Foyer"
+        income
+        help="Revenus du conjoint, parts fiscales et enfants à charge de l’année de revenus."
+        year={year}
+        state={current && { own, from: current.row.year }}
+        actions={
+          <>
+            <EditButton own={own} year={year} onClick={() => setEditing(true)} />
+            {own && (
+              <DeleteButton label={`le foyer ${year}`} onConfirm={() => removeHousehold.mutate(year)} />
             )}
-          </Group>
-          <Text size="xs" c="dimmed">
-            Revenus du conjoint, parts fiscales et enfants, pour chaque année de revenus.
-          </Text>
-        </div>
-        <Button
-          size="compact-sm"
-          variant="light"
-          leftSection={<IconPlus size={14} />}
-          // Le texte d'aide à côté ne doit pas comprimer le bouton.
-          style={{ flexShrink: 0 }}
-          onClick={() =>
-            setEditing({
-              household: latest
-                ? { ...latest, year: nextYear }
-                : {
-                    year: nextYear,
-                    couple: true,
-                    taxParts: 2,
-                    cafChildren: 0,
-                    partnerIncome: 0,
-                    perDeduction: 0,
-                  },
-              isNew: true,
-            })
-          }
-        >
-          Ajouter {nextYear}
-        </Button>
-      </Group>
-      {households.length > 0 && (
-        <Table mt="xs">
-          <Table.Tbody>
-            {households.map((h) => (
-              <Table.Tr key={h.year}>
-                <Table.Td w={60} fw={600}>
-                  {h.year}
-                </Table.Td>
-                <Table.Td fz="sm">
-                  {h.couple ? 'Couple' : 'Seul'}, {decimal(h.taxParts)} parts, {h.cafChildren}{' '}
-                  enfants · conjoint {euros(h.partnerIncome)}
-                  {h.perDeduction > 0 && ` · PER ${euros(h.perDeduction)}`}
-                </Table.Td>
-                <Table.Td w={80}>
-                  <Group gap={0} wrap="nowrap">
-                    <ActionIcon
-                      variant="subtle"
-                      aria-label={`Modifier ${h.year}`}
-                      onClick={() => setEditing({ household: h, isNew: false })}
-                    >
-                      <IconPencil size={16} />
-                    </ActionIcon>
-                    <Tooltip label="Supprimer">
-                      <ActionIcon
-                        variant="subtle"
-                        color="red"
-                        aria-label={`Supprimer ${h.year}`}
-                        onClick={() =>
-                          modals.openConfirmModal({
-                            title: `Supprimer le foyer ${h.year} ?`,
-                            labels: { confirm: 'Supprimer', cancel: 'Annuler' },
-                            confirmProps: { color: 'red' },
-                            onConfirm: () => removeHousehold.mutate(h.year),
-                          })
-                        }
-                      >
-                        <IconTrash size={16} />
-                      </ActionIcon>
-                    </Tooltip>
-                  </Group>
-                </Table.Td>
-              </Table.Tr>
-            ))}
-          </Table.Tbody>
-        </Table>
-      )}
+          </>
+        }
+      />
+      <Text size="sm" mt="xs" c={own ? undefined : 'dimmed'}>
+        {h ? (
+          <>
+            {h.couple ? 'Couple' : 'Seul'}, {decimal(h.taxParts)} parts, {h.cafChildren} enfants ·
+            conjoint {euros(h.partnerIncome)}
+            {h.perDeduction > 0 && ` · PER ${euros(h.perDeduction)}`}
+          </>
+        ) : (
+          'Aucun foyer saisi.'
+        )}
+      </Text>
+      <OtherYears years={households.map((x) => x.year)} year={year} />
       {editing && (
         <HouseholdModal
-          {...editing}
-          taken={households.map((h) => h.year)}
-          onClose={() => setEditing(null)}
+          household={
+            h
+              ? { ...h, year }
+              : { year, couple: true, taxParts: 2, cafChildren: 0, partnerIncome: 0, perDeduction: 0 }
+          }
+          onClose={() => setEditing(false)}
         />
       )}
     </Card>
@@ -871,12 +829,13 @@ function HouseholdCard({
 
 export function FinanceSettingsPage() {
   const { data, isPending, isError, error } = useFinanceParameters()
+  const [year] = useYear()
   return (
     <Stack>
-      <Title order={2}>Paramètres des finances</Title>
+      <Title order={2}>Paramètres {year}</Title>
       <Text size="sm" c="dimmed">
-        Valeurs annuelles : une année sans valeur reprend la plus récente, signalée comme
-        provisoire dans la synthèse. Une notification rappelle chaque valeur à saisir.
+        Valeurs de l’année choisie dans le menu. Une année sans valeur reprend la plus récente
+        (signalé « Reprise de … ») ; une notification rappelle chaque valeur à saisir.
       </Text>
       {isPending ? (
         <Center p="xl">
@@ -886,9 +845,9 @@ export function FinanceSettingsPage() {
         <Alert color="red">{error.message}</Alert>
       ) : (
         <>
-          <HouseholdCard households={data.households} expectedYear={data.householdExpectedYear} />
+          <HouseholdCard households={data.households} year={year} />
           {data.parameters.map((p) => (
-            <ParameterCard key={p.key} info={p} />
+            <ParameterCard key={p.key} info={p} year={year} />
           ))}
         </>
       )}
