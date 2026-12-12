@@ -375,12 +375,13 @@ export type OptimizationStep =
   | { key: 'NEED_SHORT'; monthly: number; missing: number }
 
 /** Proposition pour des objectifs, calculée à partir du foyer de l'année. */
+export const optimizationQuery = (year: number, goals: Goals | null) => ({
+  queryKey: [...KEY, 'optimization', year, goals],
+  queryFn: () => api.post<Simulation>('/finance/simulation', { year, ...NO_LEVERS, goals }),
+})
+
 export const useOptimization = (year: number, goals: Goals | null) =>
-  useQuery({
-    queryKey: [...KEY, 'optimization', year, goals],
-    queryFn: () => api.post<Simulation>('/finance/simulation', { year, ...NO_LEVERS, goals }),
-    enabled: goals !== null,
-  })
+  useQuery({ ...optimizationQuery(year, goals), enabled: goals !== null })
 
 export const useSimulation = (year: number, levers: Levers | null) =>
   useQuery({

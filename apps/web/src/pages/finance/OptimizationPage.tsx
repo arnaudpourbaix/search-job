@@ -18,6 +18,7 @@ import {
   Title,
 } from '@mantine/core'
 import { useDebouncedValue, useLocalStorage } from '@mantine/hooks'
+import { useQueryClient } from '@tanstack/react-query'
 import { notifications } from '@mantine/notifications'
 import { IconInfoCircle } from '@tabler/icons-react'
 import { useState, type ReactNode } from 'react'
@@ -27,6 +28,7 @@ import {
   euros,
   useFinanceMutations,
   useFinanceParameters,
+  optimizationQuery,
   useOptimization,
   useSimulation,
   useSimulationBase,
@@ -181,6 +183,17 @@ const DEFAULT_GOALS: StoredGoals = {
   retirementRate: 0.11,
 }
 
+/** Objectifs de la page, gardés dans le navigateur. */
+function useGoals() {
+  const [stored, setGoals] = useLocalStorage<StoredGoals>({
+    key: 'finances-goals',
+    defaultValue: DEFAULT_GOALS,
+    getInitialValueInEffect: false,
+  })
+  const goals = { ...DEFAULT_GOALS, ...stored }
+  return [goals, (patch: Partial<StoredGoals>) => setGoals({ ...goals, ...patch })] as const
+}
+
 const STRATEGY: Record<StrategyKey, string> = {
   ALL_PAID: 'Tout te verser (épargne sur ton assurance vie)',
   NEED: 'Te verser le nécessaire, le reste dans l’EURL',
@@ -238,16 +251,11 @@ function GoalsCard({
   current: Projection
   onTry: (levers: Levers) => void
 }) {
-  const [stored, setGoals] = useLocalStorage<StoredGoals>({
-    key: 'finances-goals',
-    defaultValue: DEFAULT_GOALS,
-    getInitialValueInEffect: false,
-  })
-  const goals = { ...DEFAULT_GOALS, ...stored }
+  const [goals, set] = useGoals()
+  const qc = useQueryClient()
   const [asked, setAsked] = useState<Goals | null>(null)
   const opt = useOptimization(year, asked)
   const result = opt.data?.available ? opt.data : null
-  const set = (patch: Partial<StoredGoals>) => setGoals({ ...goals, ...patch })
   const reserve = goals.reserveMonths > 0
   const needed = goals.needOn && goals.need > 0
   const request: Goals = {
@@ -338,7 +346,18 @@ function GoalsCard({
           onChange={(retirementRate) => set({ retirementRate })}
         />
         <Group justify="flex-end">
-          <Button onClick={() => setAsked(request)} loading={opt.isFetching}>
+          <Button
+            loading={opt.isFetching}
+            onClick={() => {
+              setAsked(request)
+              // La meilleure proposition passe directement dans le scénario.
+              void qc.fetchQuery(optimizationQuery(year, request)).then((d) => {
+                const c = d.available ? d.comparison : null
+                const top = c?.strategies.find((x) => x.key === c.best)
+                if (top) onTry(top.levers)
+              })
+            }}
+          >
             Optimiser
           </Button>
         </Group>
@@ -399,6 +418,9 @@ function GoalsCard({
                 <Button variant="light" onClick={() => onTry(best.levers)}>
                   Reprendre dans le scénario
                 </Button>
+                <Text size="xs" c="dimmed">
+                  Déjà reprise par « Optimiser » : le tableau Résultat montre ses chiffres.
+                </Text>
               </Group>
             </>
           ) : (
@@ -501,6 +523,8 @@ function GoalsCard({
 
 export function OptimizationPage() {
   const [year] = useYear()
+  const [goals] = useGoals()
+  const need = goals.needOn ? goals.need : 0
   const base = useSimulationBase(year)
   const params = useFinanceParameters()
   const { setHousehold } = useFinanceMutations()
@@ -609,8 +633,18 @@ export function OptimizationPage() {
       strong: true,
     },
     {
+      label: 'Épargne personnelle par mois',
+      hint: `Au-delà des ${euros(need)} nécessaires par mois`,
+      value: (p) => Math.max(0, p.monthly - need),
+      good: 'up',
+      strong: true,
+      hide: need <= 0,
+    },
+    {
       label: 'Mis de côté',
-      hint: b.eurl ? 'PER + trésorerie de l’EURL après IS' : 'PER',
+      hint:
+        (b.eurl ? 'PER + trésorerie de l’EURL après IS' : 'PER') +
+        (need > 0 ? ', en plus de l’épargne personnelle' : ''),
       value: (p) => p.per + p.treasury,
       good: 'up',
     },

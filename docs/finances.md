@@ -280,6 +280,10 @@ Pour 1 € de marge en plus, avec une tranche à 30 % et 46 % de cotisations :
 | Versé tout de suite, dans la zone du complément dégressif CAF | ≈ − 0,14 €, car il fait perdre 0,62 € d'allocations |
 | Laissé dans l'EURL et repris avec une tranche à 11 % | 0,85 ÷ 1,46 × 0,89 ≈ 0,52 € (0,46 € au-delà de 42 500 €, IS à 25 %) |
 
+« Optimiser » charge la proposition dans le scénario : le tableau Résultat montre aussitôt
+ses chiffres. Avec un revenu nécessaire, ce tableau a une ligne « Épargne personnelle par
+mois ».
+
 Les objectifs sans effet sont expliqués : plafond inconnu, ressources déjà sous le plafond,
 réserve sans revenu nécessaire ou hors d'atteinte… **Reprendre dans le scénario** applique la
 proposition, ou une stratégie de la comparaison, aux leviers, sans toucher aux dons ni aux
