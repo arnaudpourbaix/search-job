@@ -711,7 +711,10 @@ export class FinanceService {
         where: { userId },
         select: { key: true, year: true },
       }),
-      this.prisma.household.findMany({ where: { userId }, select: { year: true } }),
+      this.prisma.household.findMany({
+        where: { userId },
+        select: { year: true, selfEmployedIncome: true },
+      }),
     ]);
     if (!rows.length) return [];
     const day = today(now);
@@ -719,6 +722,11 @@ export class FinanceService {
     for (const key of PARAMETER_KEYS) {
       const expected = expectedYear(key, day);
       if (rows.some((r) => r.key === key && r.year >= expected)) continue;
+      // Année en entreprise individuelle : ni charges ni cotisations de société.
+      const selfEmployed = households.some(
+        (h) => h.year === expected && h.selfEmployedIncome !== null,
+      );
+      if ((key === 'CHARGES' || key === 'SOCIAL') && selfEmployed) continue;
       const info = PARAMETER_INFO[key];
       const label =
         info.yearOf === 'income'

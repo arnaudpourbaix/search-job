@@ -109,7 +109,9 @@ Avant l'EURL, le revenu professionnel est un **bénéfice** (BNC ou BIC), sans a
 Pour une telle année, le foyer passe en statut **Entreprise individuelle** et reçoit le
 **bénéfice imposable** (montant retenu de l'avis). Il remplace la rémunération calculée d'après
 le calendrier, pour l'impôt comme pour les ressources CAF (y compris les allocations perçues
-deux ans plus tard) ; charges et taux de cotisations ne sont pas nécessaires cette année-là.
+deux ans plus tard) ; charges et taux de cotisations ne servent pas cette année-là : leurs
+cartes sont marquées « Sans objet » dans les paramètres (sans saisie possible, une valeur déjà
+saisie peut être supprimée) et aucune notification ne les réclame.
 
 Exemple (revenus 2025, couple, 5 parts) : bénéfice 70 000 €, salaire du conjoint 20 000 €
 (− 2 000 €), PER 10 000 €, soit 78 000 € imposables : 2 200 €, décote 487 €, 1 713 € ;

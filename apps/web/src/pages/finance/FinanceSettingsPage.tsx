@@ -786,6 +786,38 @@ function ParameterCard({
   const official = info.key === 'TAX' || info.key === 'CAF'
   const current = pick(info.years, year, official ? info.expectedYear : undefined)
   const own = current?.own ?? false
+  // Année en entreprise individuelle : le bénéfice déclaré remplace la rémunération
+  // calculée, charges et cotisations de la société ne servent pas.
+  const selfEmployed =
+    (info.key === 'CHARGES' || info.key === 'SOCIAL') &&
+    (households.find((h) => h.year === year)?.selfEmployedIncome ?? null) !== null
+  if (selfEmployed) {
+    return (
+      <Card withBorder>
+        <Group justify="space-between" wrap="nowrap">
+          <Group gap="xs">
+            <Title order={4} c="dimmed">
+              {info.label} (revenus {year})
+            </Title>
+            <Badge color="gray" variant="light">
+              Sans objet
+            </Badge>
+          </Group>
+          {own && (
+            <DeleteButton
+              label={`${info.label.toLowerCase()} ${year}`}
+              onConfirm={() => removeParameter.mutate({ key: info.key, year })}
+            />
+          )}
+        </Group>
+        <Text size="xs" c="dimmed">
+          En {year}, tu étais en entreprise individuelle (statut du foyer) : ton bénéfice déclaré
+          remplace la rémunération calculée, cette valeur ne sert pas.
+          {own && ' Celle saisie peut être supprimée.'}
+        </Text>
+      </Card>
+    )
+  }
   return (
     <Card withBorder>
       <YearCardHeader
