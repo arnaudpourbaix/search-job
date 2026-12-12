@@ -496,25 +496,117 @@ function Editor<K extends ParameterKey>({
   }
 }
 
-/** Résumé d'une valeur sur une ligne. */
-function summary<K extends ParameterKey>(k: K, value: ParameterValues[K]): string {
+/** Liste libellé → valeur, sur deux colonnes. */
+function Facts({ rows, dimmed }: { rows: [ReactNode, ReactNode][]; dimmed?: boolean }) {
+  return (
+    <Table mt="xs" verticalSpacing={4} withRowBorders={false} c={dimmed ? 'dimmed' : undefined}>
+      <Table.Tbody>
+        {rows.map(([label, value], i) => (
+          <Table.Tr key={i}>
+            <Table.Td fz="sm" c="dimmed" w="45%" style={{ verticalAlign: 'top' }}>
+              {label}
+            </Table.Td>
+            <Table.Td fz="sm">{value}</Table.Td>
+          </Table.Tr>
+        ))}
+      </Table.Tbody>
+    </Table>
+  )
+}
+
+/** Tranches lisibles : « de 11 600 € à 29 579 € : 11 % ». */
+function brackets(v: TaxValue) {
+  const sorted = [...v.brackets].sort((a, b) => a.from - b.from)
+  return sorted.map((b, i) => {
+    const next = sorted[i + 1]
+    const range =
+      i === 0 && next
+        ? `jusqu’à ${euros(next.from)}`
+        : next
+          ? `de ${euros(b.from)} à ${euros(next.from)}`
+          : `au-delà de ${euros(b.from)}`
+    return (
+      <div key={b.from}>
+        {range} : <b>{percent(b.rate, 2)}</b>
+      </div>
+    )
+  })
+}
+
+/** Contenu d'une valeur annuelle, présenté pour être relu d'un coup d'œil. */
+function ParameterView<K extends ParameterKey>({
+  k,
+  value,
+  kids,
+  dimmed,
+}: {
+  k: K
+  value: ParameterValues[K]
+  /** Enfants à charge du foyer de l'année (CAF), s'il est saisi. */
+  kids: number | null
+  dimmed: boolean
+}) {
   switch (k) {
     case 'TAX': {
       const v = value as TaxValue
-      return v.brackets.map((b) => `${percent(b.rate)} dès ${euros(b.from)}`).join(' · ')
+      return (
+        <Facts
+          dimmed={dimmed}
+          rows={[
+            [
+              'Abattement pour frais professionnels',
+              `${percent(v.allowance.rate)} par salaire, entre ${euros(v.allowance.min)} et ${euros(v.allowance.max)}`,
+            ],
+            ['Tranches (par part)', brackets(v)],
+            ['Plafond du quotient familial', `${euros(v.halfPartCap)} par demi-part au-delà du couple`],
+            [
+              'Décote',
+              `${euros(v.decote.single)} (seul) ou ${euros(v.decote.couple)} (couple), moins ${percent(v.decote.rate, 2)} de l’impôt`,
+            ],
+          ]}
+        />
+      )
     }
     case 'CAF': {
       const v = value as CafValue
-      return (
-        `2 enfants : taux plein jusqu’à ${euros(v.tier1)}, divisé par 2 jusqu’à ${euros(v.tier2)} ; + ${euros(v.perExtraChild)} par enfant supplémentaire` +
-        (v.monthly === null ? '' : ` · ${euros(v.monthly)} par mois au taux plein`)
-      )
+      const extra = kids !== null && kids >= 2 ? (kids - 2) * v.perExtraChild : null
+      const rows: [ReactNode, ReactNode][] = [
+        [
+          'Plafonds pour 2 enfants',
+          <>
+            taux plein jusqu’à <b>{euros(v.tier1)}</b>, moitié jusqu’à <b>{euros(v.tier2)}</b>, quart
+            au-delà
+          </>,
+        ],
+        ['Par enfant supplémentaire', `+ ${euros(v.perExtraChild)} sur chaque plafond`],
+      ]
+      if (extra !== null)
+        rows.push([
+          `Pour tes ${kids} enfants`,
+          <>
+            <b>{euros(v.tier1 + extra)}</b> et <b>{euros(v.tier2 + extra)}</b>
+          </>,
+        ])
+      rows.push([
+        'Allocations au taux plein',
+        v.monthly === null ? 'non saisies' : `${euros(v.monthly)} par mois pour le foyer`,
+      ])
+      return <Facts dimmed={dimmed} rows={rows} />
     }
     case 'SOCIAL':
-      return percent((value as SocialValue).rate, 2)
+      return (
+        <Text size="sm" mt="xs" c={dimmed ? 'dimmed' : undefined}>
+          {percent((value as SocialValue).rate, 2)} de la rémunération nette
+        </Text>
+      )
     default: {
       const v = value as ChargesValue
-      return `${euros(v.items.reduce((s, c) => s + c.amount, 0))} (${v.items.length} charges)`
+      return (
+        <Text size="sm" mt="xs" c={dimmed ? 'dimmed' : undefined}>
+          {euros(v.items.reduce((s, c) => s + c.amount, 0))} :{' '}
+          {v.items.map((c) => `${c.label} ${euros(c.amount)}`).join(' · ')}
+        </Text>
+      )
     }
   }
 }
@@ -680,7 +772,15 @@ function ParameterModal({
   )
 }
 
-function ParameterCard({ info, year }: { info: ParameterInfo; year: number }) {
+function ParameterCard({
+  info,
+  year,
+  households,
+}: {
+  info: ParameterInfo
+  year: number
+  households: Household[]
+}) {
   const { removeParameter } = useFinanceMutations()
   const [editing, setEditing] = useState(false)
   const official = info.key === 'TAX' || info.key === 'CAF'
@@ -706,9 +806,18 @@ function ParameterCard({ info, year }: { info: ParameterInfo; year: number }) {
           </>
         }
       />
-      <Text size="sm" mt="xs" c={own ? undefined : 'dimmed'}>
-        {current ? summary(info.key, current.row.value) : 'Aucune valeur saisie.'}
-      </Text>
+      {current ? (
+        <ParameterView
+          k={info.key}
+          value={current.row.value}
+          kids={households.find((h) => h.year === year)?.cafChildren ?? null}
+          dimmed={!own}
+        />
+      ) : (
+        <Text size="sm" mt="xs" c="dimmed">
+          Aucune valeur saisie.
+        </Text>
+      )}
       <OtherYears years={info.years.map((y) => y.year)} year={year} />
       {editing && (
         <ParameterModal
@@ -830,6 +939,17 @@ function HouseholdModal({ household, onClose }: { household: Household; onClose:
   )
 }
 
+const EMPTY_HOUSEHOLD: Omit<Household, 'year'> = {
+  couple: true,
+  taxParts: 2,
+  cafChildren: 0,
+  partnerIncome: 0,
+  perSelf: 0,
+  perPartner: 0,
+  selfEmployedIncome: null,
+  taxReductions: 0,
+}
+
 function HouseholdCard({ households, year }: { households: Household[]; year: number }) {
   const { removeHousehold } = useFinanceMutations()
   const [editing, setEditing] = useState(false)
@@ -854,29 +974,39 @@ function HouseholdCard({ households, year }: { households: Household[]; year: nu
           </>
         }
       />
-      <Text size="sm" mt="xs" c={own ? undefined : 'dimmed'}>
-        {h ? (
-          <>
-            {h.couple ? 'Couple' : 'Seul'}, {decimal(h.taxParts)} parts, {h.cafChildren} enfants ·
-            conjoint {euros(h.partnerIncome)}
-            {h.perSelf + h.perPartner > 0 &&
-              ` · PER ${euros(h.perSelf)} + ${euros(h.perPartner)}`}
-            {h.taxReductions > 0 && ` · réductions ${euros(h.taxReductions)}`}
-            {h.selfEmployedIncome !== null &&
-              ` · entreprise individuelle, bénéfice ${euros(h.selfEmployedIncome)}`}
-          </>
-        ) : (
-          'Aucun foyer saisi.'
-        )}
-      </Text>
+      {h ? (
+        <Facts
+          rows={[
+            [
+              'Ton statut',
+              h.selfEmployedIncome === null ? (
+                'EURL à l’IS (rémunération calculée d’après le calendrier)'
+              ) : (
+                <>
+                  Entreprise individuelle, bénéfice <b>{euros(h.selfEmployedIncome)}</b>
+                </>
+              ),
+            ],
+            [
+              'Situation',
+              `${h.couple ? 'Couple (imposition commune)' : 'Seul'}, ${decimal(h.taxParts)} parts`,
+            ],
+            ['Enfants à charge (CAF)', h.cafChildren],
+            ['Salaire net imposable du conjoint', euros(h.partnerIncome)],
+            ['PER retenu', `toi ${euros(h.perSelf)} · conjoint ${euros(h.perPartner)}`],
+            ['Réductions et crédits d’impôt', euros(h.taxReductions ?? 0)],
+          ]}
+        />
+      ) : (
+        <Text size="sm" mt="xs" c="dimmed">
+          Aucun foyer saisi.
+        </Text>
+      )}
       <OtherYears years={households.map((x) => x.year)} year={year} />
       {editing && (
         <HouseholdModal
-          household={
-            start
-              ? { ...start, year }
-              : { year, couple: true, taxParts: 2, cafChildren: 0, partnerIncome: 0, perSelf: 0, perPartner: 0, selfEmployedIncome: null, taxReductions: 0 }
-          }
+          // Valeurs par défaut d'abord : un foyer chargé avant l'ajout d'un champ n'en a pas.
+          household={{ ...EMPTY_HOUSEHOLD, ...start, year }}
           onClose={() => setEditing(false)}
         />
       )}
@@ -906,7 +1036,7 @@ export function FinanceSettingsPage() {
         <>
           <HouseholdCard households={data.households} year={year} />
           {data.parameters.map((p) => (
-            <ParameterCard key={p.key} info={p} year={year} />
+            <ParameterCard key={p.key} info={p} year={year} households={data.households} />
           ))}
         </>
       )}

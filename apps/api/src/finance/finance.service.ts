@@ -51,8 +51,8 @@ export type HouseholdInput = {
   partnerIncome: number;
   perSelf: number;
   perPartner: number;
-  selfEmployedIncome: number | null;
-  taxReductions: number;
+  selfEmployedIncome?: number | null;
+  taxReductions?: number;
 };
 
 /** Alerte des finances, ajoutée aux notifications (sans piste). */

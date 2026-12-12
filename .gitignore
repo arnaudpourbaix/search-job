@@ -7,3 +7,8 @@ apps/api/src/generated/
 recherches.xlsx
 *.tsbuildinfo
 apps/extension/extension.zip
+
+# Documents personnels (avis d’impôt, finances, simulateurs) : jamais dans le dépôt.
+/Finances *.xlsx
+/*Simulateur de revenus*.pdf
+/Avis_d_impot_*.pdf
