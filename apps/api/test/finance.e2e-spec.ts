@@ -27,6 +27,7 @@ type Summary = {
   contributions: number;
   remuneration: number;
   tax: { amount: number; year: number } | null;
+  missing: string[];
   partnerIncome: number;
   net: number;
   allowances:
@@ -137,6 +138,25 @@ describe('Finances (e2e)', () => {
     await http().put('/finance/households/2030').send(HOUSEHOLD).expect(204);
   });
 
+  it('ne reprend que les barèmes officiels pas encore publiés, jamais une autre année saisie', async () => {
+    // Rien de saisi pour 2030 : ni charges ni cotisations (les valeurs de 2026 ne comptent pas).
+    const s = (await http().get('/finance/summary?year=2030').expect(200)).body as Summary;
+    expect(s.missing).toEqual(['CHARGES', 'SOCIAL']);
+    expect(s.caf).toMatchObject({ available: false, reason: 'PAY' });
+    // Le barème des revenus 2030 n'est pas publié : celui de 2024 est repris.
+    expect(s.tax?.year).toBe(2024);
+    // 2025 : barème publié mais non saisi, et pas de reprise de 2026 pour une année antérieure.
+    const past = (await http().get('/finance/summary?year=2025').expect(200)).body as Summary;
+    expect(past.tax).toBeNull();
+    expect(past.missing).toEqual(['CHARGES', 'SOCIAL', 'HOUSEHOLD', 'TAX']);
+
+    await http()
+      .put('/finance/parameters/CHARGES/2030')
+      .send({ value: { items: [{ label: 'Hiway', amount: 13_703 }] } })
+      .expect(204);
+    await http().put('/finance/parameters/SOCIAL/2030').send({ value: { rate: 0.46 } }).expect(204);
+  });
+
   it('compte les jours ouvrés des missions, sans week-ends ni fériés', async () => {
     // Semaine du 6 mai 2030 : le 8 mai (mercredi) est férié.
     await mission('2030-05-06', '2030-05-12');
@@ -198,8 +218,8 @@ describe('Finances (e2e)', () => {
   it('projette l’année : marge, rémunération, impôt et plafond CAF', async () => {
     await mission('2030-01-01', '2030-12-31');
     const s = await summary(2030);
-    // Valeurs de 2026 (charges, cotisations) et barème 2024 reprises à titre provisoire.
-    expect(s.charges).toMatchObject({ year: 2026, total: 13_703 });
+    // Barème 2024 repris à titre provisoire (revenus 2030 pas encore publiés).
+    expect(s.charges).toMatchObject({ year: 2030, total: 13_703 });
     expect(s.tax?.year).toBe(2024);
     expect(s.margin).toBeCloseTo(s.revenue.total - 13_703, 2);
     expect(s.remuneration).toBeCloseTo(s.margin / 1.46, 1);

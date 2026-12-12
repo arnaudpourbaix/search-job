@@ -28,6 +28,9 @@ import {
   type ParameterValues,
 } from './parameters.js';
 
+/** Barèmes officiels, repris d'une année antérieure tant que celui de l'année n'est pas publié. */
+const OFFICIAL: ParameterKey[] = ['TAX', 'CAF'];
+
 /** Part du plafond CAF (premier palier) à partir de laquelle une alerte est levée. */
 export const CAF_WARNING_RATIO = 0.9;
 
@@ -362,17 +365,22 @@ export class FinanceService {
     if (!count) throw new NotFoundException('Foyer introuvable');
   }
 
-  /** Valeur d'une année, sinon la plus récente antérieure (provisoire), sinon la plus ancienne. */
-  private async parameter<K extends ParameterKey>(userId: number, key: K, year: number) {
-    const row =
-      (await this.prisma.financeParameter.findFirst({
-        where: { userId, key, year: { lte: year } },
-        orderBy: { year: 'desc' },
-      })) ??
-      (await this.prisma.financeParameter.findFirst({
-        where: { userId, key },
-        orderBy: { year: 'asc' },
-      }));
+  /**
+   * Valeur saisie pour l'année, sinon rien. Seule exception : un barème officiel
+   * (impôt, CAF) pas encore publié à cette date reprend le plus récent avant lui,
+   * à titre provisoire. Jamais la valeur d'une année postérieure.
+   */
+  private async parameter<K extends ParameterKey>(
+    userId: number,
+    key: K,
+    year: number,
+    now: Date,
+  ) {
+    const notPublished = OFFICIAL.includes(key) && year > expectedYear(key, today(now));
+    const row = await this.prisma.financeParameter.findFirst({
+      where: { userId, key, year: notPublished ? { lte: year } : year },
+      orderBy: { year: 'desc' },
+    });
     return row
       ? { year: row.year, value: row.value as unknown as ParameterValues[K] }
       : null;
@@ -391,9 +399,9 @@ export class FinanceService {
     const day = formatDay(today(now));
     const [days, chargesP, socialP, taxP, household, missions] = await Promise.all([
       this.days(userId, utcDay(year, 1, 1), utcDay(year, 12, 31)),
-      this.parameter(userId, 'CHARGES', year),
-      this.parameter(userId, 'SOCIAL', year),
-      this.parameter(userId, 'TAX', year),
+      this.parameter(userId, 'CHARGES', year, now),
+      this.parameter(userId, 'SOCIAL', year, now),
+      this.parameter(userId, 'TAX', year, now),
       this.household(userId, year),
       this.prisma.mission.findMany({
         where: { userId },
@@ -434,7 +442,14 @@ export class FinanceService {
             perDeduction: household.perSelf + household.perPartner,
           })
         : null;
-    const allowances = await this.allowancesReceived(userId, year, household?.cafChildren ?? null);
+    // Sans cotisations ni charges de l'année, la rémunération n'est pas calculable.
+    const payKnown = !!socialP && !!chargesP;
+    const allowances = await this.allowancesReceived(
+      userId,
+      year,
+      household?.cafChildren ?? null,
+      now,
+    );
     const net =
       pay.net + partnerIncome - (tax?.tax ?? 0) + (allowances.available ? allowances.annual : 0);
 
@@ -477,7 +492,15 @@ export class FinanceService {
       allowances,
       net: round2(net),
       netMonthly: round2(net / 12),
-      caf: await this.caf(userId, year, {
+      /** Valeurs de l'année non saisies (rémunération incalculable sans SOCIAL ni CHARGES). */
+      missing: [
+        ...(chargesP ? [] : ['CHARGES' as const]),
+        ...(socialP ? [] : ['SOCIAL' as const]),
+        ...(household ? [] : ['HOUSEHOLD' as const]),
+        ...(taxP ? [] : ['TAX' as const]),
+      ],
+      caf: await this.caf(userId, year, now, {
+        payKnown,
         net: pay.net,
         revenue,
         chargesTotal,
@@ -492,7 +515,9 @@ export class FinanceService {
   private async caf(
     userId: number,
     year: number,
+    now: Date,
     o: {
+      payKnown: boolean;
       net: number;
       revenue: number;
       chargesTotal: number;
@@ -503,14 +528,16 @@ export class FinanceService {
     },
   ) {
     const allowanceYear = year + 2;
-    const ceilingsP = await this.parameter(userId, 'CAF', allowanceYear);
+    const ceilingsP = await this.parameter(userId, 'CAF', allowanceYear, now);
     const children = o.household?.cafChildren ?? 0;
     const ceilings = ceilingsP && cafCeilings(ceilingsP.value, children);
-    if (!o.household || !o.allowance || !ceilingsP || !ceilings) {
+    if (!o.payKnown || !o.household || !o.allowance || !ceilingsP || !ceilings) {
       return {
         allowanceYear,
         available: false as const,
-        reason: !o.household
+        reason: !o.payKnown
+          ? 'PAY'
+          : !o.household
           ? 'HOUSEHOLD'
           : !ceilingsP
             ? 'CEILINGS'
@@ -565,13 +592,14 @@ export class FinanceService {
     };
   }
 
-  /** Rémunération nette du gérant sur une année, d'après le calendrier. */
-  private async remunerationOf(userId: number, year: number) {
+  /** Rémunération nette du gérant sur une année, d'après le calendrier ; null sans cotisations ni charges. */
+  private async remunerationOf(userId: number, year: number, now: Date) {
     const [days, chargesP, socialP] = await Promise.all([
       this.days(userId, utcDay(year, 1, 1), utcDay(year, 12, 31)),
-      this.parameter(userId, 'CHARGES', year),
-      this.parameter(userId, 'SOCIAL', year),
+      this.parameter(userId, 'CHARGES', year, now),
+      this.parameter(userId, 'SOCIAL', year, now),
     ]);
+    if (!chargesP || !socialP) return null;
     const revenue = days.reduce((s, d) => s + (d.tjm ? d.presence * d.tjm : 0), 0);
     const charges = (chargesP?.value.items ?? []).reduce((s, c) => s + c.amount, 0);
     return remuneration(revenue, charges, socialP?.value.rate ?? 0).net;
@@ -580,16 +608,22 @@ export class FinanceService {
   /**
    * Allocations familiales perçues dans l'année N : elles dépendent des ressources
    * du foyer en N − 2, comparées aux plafonds de N, avec les enfants à charge en N.
-   * Non calculables tant que le foyer de N − 2 n'est pas saisi.
+   * Non calculables tant que le foyer, les cotisations et les charges de N − 2 ne
+   * sont pas saisis.
    */
-  private async allowancesReceived(userId: number, year: number, children: number | null) {
+  private async allowancesReceived(
+    userId: number,
+    year: number,
+    children: number | null,
+    now: Date,
+  ) {
     const incomeYear = year - 2;
     const [past, cafP, taxP] = await Promise.all([
       this.prisma.household.findUnique({
         where: { userId_year: { userId, year: incomeYear } },
       }),
-      this.parameter(userId, 'CAF', year),
-      this.parameter(userId, 'TAX', incomeYear),
+      this.parameter(userId, 'CAF', year, now),
+      this.parameter(userId, 'TAX', incomeYear, now),
     ]);
     const missing = (reason: 'INCOME_YEAR' | 'CEILINGS' | 'AMOUNT' | 'TAX') => ({
       incomeYear,
@@ -605,7 +639,8 @@ export class FinanceService {
     if (!ceilings) return { ...base, resources: null, tier: null, monthly: 0, supplement: 0, annual: 0 };
     if (cafP.value.monthly === null) return missing('AMOUNT');
     if (!taxP) return missing('TAX');
-    const pastNet = await this.remunerationOf(userId, incomeYear);
+    const pastNet = await this.remunerationOf(userId, incomeYear, now);
+    if (pastNet === null) return missing('INCOME_YEAR');
     const resources = cafResources([pastNet, past.partnerIncome], taxP.value.allowance);
     const r = cafMonthly(cafP.value.monthly, resources, ceilings);
     return {
@@ -618,14 +653,14 @@ export class FinanceService {
     };
   }
 
+  /** Foyer saisi pour l'année, sinon rien. */
   private async household(userId: number, year: number) {
-    const row = await this.prisma.household.findFirst({
-      where: { userId, year: { lte: year } },
-      orderBy: { year: 'desc' },
+    const row = await this.prisma.household.findUnique({
+      where: { userId_year: { userId, year } },
     });
     if (!row) return null;
     const { id: _id, userId: _u, ...h } = row;
-    return { ...h, provisional: row.year !== year };
+    return h;
   }
 
   // ---------------------------------------------------------------- Alertes

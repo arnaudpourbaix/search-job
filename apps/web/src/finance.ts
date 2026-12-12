@@ -102,7 +102,9 @@ export type FinanceSummary = {
   margin: number
   contributions: number
   remuneration: number
-  household: (Household & { provisional: boolean }) | null
+  household: Household | null
+  /** Valeurs de l'année non saisies : rien n'est repris d'une autre année. */
+  missing: ('CHARGES' | 'SOCIAL' | 'HOUSEHOLD' | 'TAX')[]
   partnerIncome: number
   householdIncome: number
   tax: {
@@ -137,7 +139,7 @@ export type FinanceSummary = {
     | {
         allowanceYear: number
         available: false
-        reason: 'HOUSEHOLD' | 'CEILINGS' | 'CHILDREN' | 'TAX'
+        reason: 'PAY' | 'HOUSEHOLD' | 'CEILINGS' | 'CHILDREN' | 'TAX'
       }
     | {
         allowanceYear: number

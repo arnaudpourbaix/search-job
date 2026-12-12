@@ -35,10 +35,18 @@ const STATUS: Record<CafStatus, { color: string; label: string }> = {
 }
 
 const MISSING: Record<string, string> = {
+  PAY: 'Saisis les charges et le taux de cotisations de l’année dans les paramètres : sans eux, la rémunération n’est pas calculable.',
   HOUSEHOLD: 'Renseigne le foyer (revenus du conjoint, enfants) dans les paramètres.',
   CEILINGS: 'Saisis les allocations familiales (plafonds de ressources) dans les paramètres.',
   CHILDREN: 'Pas d’allocations familiales avec moins de 2 enfants à charge.',
   TAX: 'Saisis le barème de l’impôt (abattement pour frais professionnels) dans les paramètres.',
+}
+
+const MISSING_LABEL: Record<FinanceSummary['missing'][number], string> = {
+  CHARGES: 'charges de la société',
+  SOCIAL: 'taux de cotisations',
+  HOUSEHOLD: 'foyer',
+  TAX: 'barème de l’impôt',
 }
 
 const toParameters = <Anchor component={Link} to="/finances/parametres">Paramètres des finances</Anchor>
@@ -165,7 +173,7 @@ function Row({
   )
 }
 
-/** Valeur d'une autre année reprise faute de mieux. */
+/** Barème officiel (impôt, CAF) pas encore publié : celui d'une année antérieure est repris. */
 const provisional = (used: number | null, expected: number) =>
   used !== null && used !== expected ? (
     <Tooltip label={`Valeur ${expected} non saisie : celle de ${used} est reprise`}>
@@ -176,7 +184,8 @@ const provisional = (used: number | null, expected: number) =>
   ) : null
 
 const ALLOWANCES_MISSING = {
-  INCOME_YEAR: (y: number) => `Foyer ${y} non saisi : les allocations dépendent des revenus de ${y}`,
+  INCOME_YEAR: (y: number) =>
+    `Foyer, charges ou cotisations ${y} non saisis : les allocations dépendent des revenus de ${y}`,
   CEILINGS: () => 'Allocations familiales à saisir dans les paramètres',
   AMOUNT: () => 'Montant mensuel à taux plein à saisir dans les paramètres',
   TAX: () => 'Barème de l’impôt à saisir (abattement pour frais professionnels)',
@@ -210,7 +219,18 @@ function AllowancesRow({ s }: { s: FinanceSummary }) {
   )
 }
 
+const NA = (
+  <Text span c="dimmed" size="sm">
+    N/A
+  </Text>
+)
+
 function IncomeCard({ s }: { s: FinanceSummary }) {
+  const miss = (k: FinanceSummary['missing'][number]) => s.missing.includes(k)
+  // Sans charges ni cotisations de l'année, rien après la marge n'est calculable.
+  const pay = !miss('CHARGES') && !miss('SOCIAL')
+  const household = pay && !!s.household
+  const net = household && !!s.tax
   return (
     <Card withBorder>
       <Title order={4} mb="xs">
@@ -225,32 +245,36 @@ function IncomeCard({ s }: { s: FinanceSummary }) {
             hint={`${decimal(s.revenue.done.days)} jours faits, ${decimal(s.revenue.planned.days)} prévus`}
           />
           <Row
-            label={<>Charges de la société{provisional(s.charges.year, s.year)}</>}
-            value={`− ${euros(s.charges.total)}`}
-            hint={s.charges.items.map((c) => `${c.label} ${euros(c.amount)}`).join(' · ')}
-          />
-          <Row label="Marge" value={euros(s.margin)} strong />
-          <Row
-            label={<>Cotisations sociales{provisional(s.social.year, s.year)}</>}
-            value={`− ${euros(s.contributions)}`}
-            hint={`${percent(s.social.rate, 1)} de la rémunération nette`}
-          />
-          <Row label="Rémunération nette (avant impôt)" value={euros(s.remuneration)} strong />
-          <Row
-            label={
-              <>
-                Revenus du conjoint
-                {s.household && provisional(s.household.year, s.year)}
-              </>
+            label="Charges de la société"
+            value={miss('CHARGES') ? NA : `− ${euros(s.charges.total)}`}
+            hint={
+              miss('CHARGES')
+                ? `Charges ${s.year} non saisies`
+                : s.charges.items.map((c) => `${c.label} ${euros(c.amount)}`).join(' · ')
             }
-            value={s.household ? `+ ${euros(s.partnerIncome)}` : '—'}
           />
-          <Row label="Revenu du foyer avant impôt" value={euros(s.householdIncome)} strong />
+          <Row label="Marge" value={miss('CHARGES') ? NA : euros(s.margin)} strong />
+          <Row
+            label="Cotisations sociales"
+            value={pay ? `− ${euros(s.contributions)}` : NA}
+            hint={
+              miss('SOCIAL')
+                ? `Taux ${s.year} non saisi`
+                : `${percent(s.social.rate, 1)} de la rémunération nette`
+            }
+          />
+          <Row label="Rémunération nette (avant impôt)" value={pay ? euros(s.remuneration) : NA} strong />
+          <Row
+            label="Revenus du conjoint"
+            value={s.household ? `+ ${euros(s.partnerIncome)}` : NA}
+            hint={s.household ? undefined : `Foyer ${s.year} non saisi`}
+          />
+          <Row label="Revenu du foyer avant impôt" value={household ? euros(s.householdIncome) : NA} strong />
           <Row
             label={<>Impôt sur le revenu{s.tax && provisional(s.tax.year, s.year)}</>}
-            value={s.tax ? `− ${euros(s.tax.amount)}` : '—'}
+            value={net ? `− ${euros(s.tax!.amount)}` : NA}
             hint={
-              s.tax
+              net && s.tax
                 ? `Imposable ${euros(s.tax.taxable)} (abattement ${euros(s.tax.allowance)}` +
                   (s.household!.perSelf + s.household!.perPartner
                     ? `, PER ${euros(s.household!.perSelf + s.household!.perPartner)}`
@@ -258,12 +282,14 @@ function IncomeCard({ s }: { s: FinanceSummary }) {
                   ')' +
                   (s.tax.decote ? `, décote ${euros(s.tax.decote)} sur ${euros(s.tax.beforeDecote)}` : '') +
                   `, ${decimal(s.household!.taxParts)} parts`
-                : 'Foyer à renseigner dans les paramètres'
+                : miss('TAX')
+                  ? `Barème des revenus ${s.year} non saisi`
+                  : 'Foyer, charges et cotisations nécessaires'
             }
           />
           <AllowancesRow s={s} />
-          <Row label="Revenu net du foyer" value={euros(s.net)} strong />
-          <Row label="Par mois" value={euros(s.netMonthly)} strong />
+          <Row label="Revenu net du foyer" value={net ? euros(s.net) : NA} strong />
+          <Row label="Par mois" value={net ? euros(s.netMonthly) : NA} strong />
         </Table.Tbody>
       </Table>
     </Card>
@@ -323,6 +349,13 @@ export function FinanceSummaryPage() {
         <Alert color="red">{error.message}</Alert>
       ) : (
         <>
+          {data.missing.length > 0 && (
+            <Alert color="orange" icon={<IconInfoCircle />}>
+              Valeurs {year} non saisies : {data.missing.map((k) => MISSING_LABEL[k]).join(', ')}.
+              Rien n’est repris d’une autre année : les montants qui en dépendent restent à N/A.{' '}
+              {toParameters}
+            </Alert>
+          )}
           <CafCard s={data} />
           <SimpleGrid cols={{ base: 1, md: 2 }}>
             <IncomeCard s={data} />

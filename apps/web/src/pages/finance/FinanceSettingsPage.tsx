@@ -519,16 +519,21 @@ function summary<K extends ParameterKey>(k: K, value: ParameterValues[K]): strin
 }
 
 /**
- * Valeur retenue pour une année : la sienne, sinon la plus récente avant, sinon la
- * plus ancienne (même règle que la synthèse).
+ * Valeur retenue pour une année (même règle que la synthèse) : la sienne, sinon
+ * rien. Un barème officiel pas encore publié (année après celle attendue) reprend
+ * le plus récent avant lui.
  */
-function pick<T extends { year: number }>(rows: T[], year: number) {
+function pick<T extends { year: number }>(rows: T[], year: number, publishedUntil?: number) {
   const own = rows.find((r) => r.year === year)
   if (own) return { row: own, own: true }
+  if (publishedUntil === undefined || year <= publishedUntil) return null
   const before = rows.filter((r) => r.year < year).sort((a, b) => b.year - a.year)[0]
-  const row = before ?? [...rows].sort((a, b) => a.year - b.year)[0]
-  return row ? { row, own: false } : null
+  return before ? { row: before, own: false } : null
 }
+
+/** Point de départ d'une saisie : la valeur de l'année la plus proche. */
+const nearest = <T extends { year: number }>(rows: T[], year: number) =>
+  [...rows].sort((a, b) => Math.abs(a.year - year) - Math.abs(b.year - year) || b.year - a.year)[0]
 
 /** Années saisies, pour passer de l'une à l'autre. */
 function OtherYears({ years, year }: { years: number[]; year: number }) {
@@ -575,7 +580,7 @@ function YearCardHeader({
             {title} {income ? `(revenus ${year})` : year}
           </Title>
           {state && !state.own && (
-            <Tooltip label={`Pas de valeur ${year} : celle de ${state.from} est reprise`}>
+            <Tooltip label={`Barème ${year} pas encore publié : celui de ${state.from} est repris`}>
               <Badge color="orange" variant="light">
                 Reprise de {state.from}
               </Badge>
@@ -677,7 +682,8 @@ function ParameterModal({
 function ParameterCard({ info, year }: { info: ParameterInfo; year: number }) {
   const { removeParameter } = useFinanceMutations()
   const [editing, setEditing] = useState(false)
-  const current = pick(info.years, year)
+  const official = info.key === 'TAX' || info.key === 'CAF'
+  const current = pick(info.years, year, official ? info.expectedYear : undefined)
   const own = current?.own ?? false
   return (
     <Card withBorder>
@@ -707,8 +713,10 @@ function ParameterCard({ info, year }: { info: ParameterInfo; year: number }) {
         <ParameterModal
           info={info}
           year={year}
-          // Valeur reprise (ou vide) comme point de départ.
-          value={structuredClone(current?.row.value ?? EMPTY[info.key])}
+          // Valeur de l'année la plus proche (ou vide) comme point de départ.
+          value={structuredClone(
+            (current?.row ?? nearest(info.years, year))?.value ?? EMPTY[info.key],
+          )}
           onClose={() => setEditing(false)}
         />
       )}
@@ -799,6 +807,7 @@ function HouseholdCard({ households, year }: { households: Household[]; year: nu
   const current = pick(households, year)
   const own = current?.own ?? false
   const h = current?.row
+  const start = h ?? nearest(households, year)
   return (
     <Card withBorder>
       <YearCardHeader
@@ -832,8 +841,8 @@ function HouseholdCard({ households, year }: { households: Household[]; year: nu
       {editing && (
         <HouseholdModal
           household={
-            h
-              ? { ...h, year }
+            start
+              ? { ...start, year }
               : { year, couple: true, taxParts: 2, cafChildren: 0, partnerIncome: 0, perSelf: 0, perPartner: 0 }
           }
           onClose={() => setEditing(false)}
@@ -850,8 +859,10 @@ export function FinanceSettingsPage() {
     <Stack>
       <Title order={2}>Paramètres {year}</Title>
       <Text size="sm" c="dimmed">
-        Valeurs de l’année choisie dans le menu. Une année sans valeur reprend la plus récente
-        (signalé « Reprise de … ») ; une notification rappelle chaque valeur à saisir.
+        Valeurs de l’année choisie dans le menu. Une valeur non saisie n’est pas reprise d’une
+        autre année, sauf un barème officiel (impôt, CAF) pas encore publié : le dernier connu
+        sert alors de provisoire (« Reprise de … »). Une notification rappelle chaque valeur à
+        saisir.
       </Text>
       {isPending ? (
         <Center p="xl">

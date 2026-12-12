@@ -136,15 +136,23 @@ rémunération comptée pour cette année est nulle : le calcul suppose que le c
 
 ## Paramètres annuels
 
-Chaque valeur est enregistrée **par année** ; une année sans valeur reprend la plus récente,
-marquée d'un badge orange dans la synthèse.
+Chaque valeur est enregistrée **par année**, et une année ne prend **que ses propres valeurs** :
+rien n'est repris d'une autre année. Dans la synthèse, un bandeau liste les valeurs non saisies
+et les montants qui en dépendent affichent **N/A** (sans charges ni taux de cotisations, la
+rémunération et tout ce qui suit ne sont pas calculables).
+
+Seule exception, les **barèmes officiels** (impôt, CAF) **pas encore publiés** : le barème des
+revenus 2026 paraît début 2027, les plafonds CAF 2028 en janvier 2028. D'ici là, le plus récent
+barème antérieur sert de provisoire (badge orange). Une fois l'année publiée (voir « Attendue à
+partir du » ci-dessous), il faut la saisir : plus de reprise.
 
 La page affiche les valeurs de **l'année choisie dans le menu** :
 
 - valeur de l'année : **Modifier** ou supprimer ;
-- valeur reprise d'une autre année (badge « Reprise de 2025 ») : **Saisir 2026** ouvre le
-  formulaire prérempli avec elle ;
-- rien du tout (badge « Non saisi ») : **Saisir** part d'un formulaire vide.
+- barème repris faute de publication (badge « Reprise de 2025 ») : **Saisir 2026** ouvre le
+  formulaire prérempli avec lui ;
+- rien (badge « Non saisi ») : **Saisir** part de la valeur de l'année la plus proche, ou d'un
+  formulaire vide.
 
 Sous chaque carte, les autres années saisies permettent de passer de l'une à l'autre.
 
